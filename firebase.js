@@ -61,10 +61,12 @@ export function authFor(projectKey) {
 }
 
 export function onMainAuthChanged(callback) {
-  return onAuthStateChanged(authFor("docentes"), callback);
+  // El acceso principal es admin-hub: ahí viven el Equipo y las novedades.
+  // Docentes/RIP solo se piden cuando se usan (abrir jornada, clases RIP).
+  return onAuthStateChanged(authFor("admin"), callback);
 }
 
-export async function signInWithGoogle(projectKey = "docentes") {
+export async function signInWithGoogle(projectKey = "admin") {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   return signInWithPopup(authFor(projectKey), provider);

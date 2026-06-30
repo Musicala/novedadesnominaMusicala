@@ -383,12 +383,9 @@ async function loadConfig() {
     } catch (err) {
       console.warn("No se pudo cargar Equipo desde Firestore:", err.message);
     }
-    try {
-      const bundle = await fetchFirebaseAttendanceBundle("", { admin: true, docentes: true, rip: false });
-      CONFIG = mergeFirebaseEmployees(CONFIG, bundle.employees);
-    } catch (err) {
-      console.warn("No se pudieron cargar horarios de admin/docentes:", err.message);
-    }
+    // No cargamos horarios de docentes/admin al arrancar: eso obligaba a iniciar
+    // sesión en docentes-hub (popups). Las pestañas Horarios y Asistencia cargan
+    // ese paquete por su cuenta cuando el admin las abre.
     hydrateAsistenciaControls();
     hydrateSummaryPeople();
   } catch (err) {

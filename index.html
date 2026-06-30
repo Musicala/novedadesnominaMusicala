@@ -18,45 +18,16 @@
         <img src="./logo.png" alt="Musicala" class="loginLogo" onerror="this.style.display='none'"/>
         <div>
           <h1>Nómina Musicala</h1>
-          <p>Inicia sesión en los tres servicios con tu cuenta de Google.</p>
+          <p>Ingresa con el correo de Google con el que estás registrado en el equipo.</p>
         </div>
       </div>
 
       <div class="loginSteps">
-        <div class="loginStep" id="stepDocentes">
+        <div class="loginStep" id="stepAdmin">
           <div class="loginStepLabel">
-            <span class="loginStepNum" id="numDocentes">1</span>
             <div>
-              <strong>Nómina · Docentes</strong>
-              <div class="small muted">Acceso principal a la app</div>
-            </div>
-            <span class="loginStepCheck hidden" id="chkDocentes">✓</span>
-          </div>
-          <button class="btn primary googleBtn" id="btnLoginDocentes" type="button">
-            <span class="googleMark">G</span><span>Ingresar</span>
-          </button>
-        </div>
-
-        <div class="loginStep hidden" id="stepRip">
-          <div class="loginStepLabel">
-            <span class="loginStepNum" id="numRip">2</span>
-            <div>
-              <strong>Clases RIP</strong>
-              <div class="small muted">Registro de clases externas</div>
-            </div>
-            <span class="loginStepCheck hidden" id="chkRip">✓</span>
-          </div>
-          <button class="btn primary googleBtn" id="btnLoginRip" type="button">
-            <span class="googleMark">G</span><span>Ingresar</span>
-          </button>
-        </div>
-
-        <div class="loginStep hidden" id="stepAdmin">
-          <div class="loginStepLabel">
-            <span class="loginStepNum" id="numAdmin">3</span>
-            <div>
-              <strong>Nómina · Admin</strong>
-              <div class="small muted">Novedades y perfiles del equipo</div>
+              <strong>Ingresar con tu correo del equipo</strong>
+              <div class="small muted">Para registrar novedades y ver tus solicitudes</div>
             </div>
             <span class="loginStepCheck hidden" id="chkAdmin">✓</span>
           </div>
@@ -64,6 +35,41 @@
             <span class="googleMark">G</span><span>Ingresar</span>
           </button>
         </div>
+
+        <div class="loginHint small muted">
+          Los accesos de <strong>Docentes</strong> (abrir jornada) y <strong>Clases RIP</strong>
+          se solicitan aparte, solo cuando los necesites.
+        </div>
+
+        <!-- Accesos opcionales: se piden bajo demanda, pero quedan disponibles aquí. -->
+        <details class="loginExtras">
+          <summary class="small muted">Accesos adicionales (opcional)</summary>
+          <div class="loginStep" id="stepDocentes">
+            <div class="loginStepLabel">
+              <div>
+                <strong>Nómina · Docentes</strong>
+                <div class="small muted">Abrir jornada / asistencia de docentes</div>
+              </div>
+              <span class="loginStepCheck hidden" id="chkDocentes">✓</span>
+            </div>
+            <button class="btn ghost googleBtn" id="btnLoginDocentes" type="button">
+              <span class="googleMark">G</span><span>Ingresar</span>
+            </button>
+          </div>
+
+          <div class="loginStep" id="stepRip">
+            <div class="loginStepLabel">
+              <div>
+                <strong>Clases RIP</strong>
+                <div class="small muted">Registro de clases externas</div>
+              </div>
+              <span class="loginStepCheck hidden" id="chkRip">✓</span>
+            </div>
+            <button class="btn ghost googleBtn" id="btnLoginRip" type="button">
+              <span class="googleMark">G</span><span>Ingresar</span>
+            </button>
+          </div>
+        </details>
       </div>
 
       <div id="loginStatus" class="small status" aria-live="polite"></div>

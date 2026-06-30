@@ -1890,3 +1890,13 @@ input[type="time"]{
 }
 .correoBtn:hover { background: rgba(0,0,0,.06); }
 .correoBtn.ok { color: var(--success); }
+
+/* ── Login: accesos opcionales ───────────────── */
+.loginHint { margin-top: 10px; line-height: 1.4; }
+.loginExtras { margin-top: 12px; }
+.loginExtras summary {
+  cursor: pointer;
+  padding: 6px 0;
+  user-select: none;
+}
+.loginExtras .loginStep { margin-top: 8px; }
