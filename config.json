@@ -1,0 +1,626 @@
+{
+  "firebase": {
+    "enabled": true
+  },
+  "roles": {
+    "admin": [
+      "alekcaballeromusic@gmail.com",
+      "catalina.medina.leal@gmail.com"
+    ],
+    "contabilidad": [
+      "contabilidad@musicala.com"
+    ],
+    "trabajador": []
+  },
+  "valores": {
+    "clases_extra": {
+      "MS": 21000,
+      "MV": 21000,
+      "MH": 25000
+    },
+    "bonificacion_transporte": 3550
+  },
+  "asistencia": {
+    "toleranciaMinutos": 10,
+    "ignorarDomingos": true,
+    "mostrarFestivosEnReporte": true
+  },
+  "fuentesAsistencia": [
+    {
+      "id": "docentes",
+      "label": "Docentes",
+      "empleados": [
+        "emily",
+        "angie",
+        "laura"
+      ]
+    },
+    {
+      "id": "administrativos",
+      "label": "Administrativos",
+      "empleados": [
+        "camila",
+        "liceth"
+      ]
+    }
+  ],
+  "empleados": [
+    {
+      "id": "andrea",
+      "nombre": "Andrea Catalina Medina Leal",
+      "alias": "Cata",
+      "rol": "Dirección",
+      "matchNames": [
+        "Andrea Catalina Medina Leal",
+        "Cata",
+        "Andrea"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": false,
+      "jornadaBase": null,
+      "jornadaConFestivo": null,
+      "nota": "Dirección · no entra en revisión automática de asistencia."
+    },
+    {
+      "id": "jimmy",
+      "nombre": "Jimmy Alexander Caballero Moreno",
+      "alias": "Alek",
+      "rol": "Dirección",
+      "matchNames": [
+        "Jimmy Alexander Caballero Moreno",
+        "Alek",
+        "Jimmy"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": false,
+      "jornadaBase": null,
+      "jornadaConFestivo": null,
+      "nota": "Dirección · no entra en revisión automática de asistencia."
+    },
+    {
+      "id": "emily",
+      "nombre": "Emily Bejarano",
+      "rol": "Docente",
+      "fuenteAsistencia": "docentes",
+      "matchNames": [
+        "Emily Bejarano",
+        "Emily"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": true,
+      "jornadaBase": {
+        "lunes": {
+          "inicio": "15:00",
+          "fin": "19:00"
+        },
+        "martes": {
+          "inicio": "15:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "15:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "15:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "15:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "jornadaConFestivo": {
+        "lunes": {
+          "inicio": "14:00",
+          "fin": "19:00"
+        },
+        "martes": {
+          "inicio": "14:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "14:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "14:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "14:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      }
+    },
+    {
+      "id": "angie",
+      "nombre": "Angie Camila Rodríguez",
+      "rol": "Docente",
+      "fuenteAsistencia": "docentes",
+      "matchNames": [
+        "Angie Camila Rodríguez",
+        "Angie"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": true,
+      "jornadaBase": {
+        "miercoles": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "jornadaConFestivo": {
+        "miercoles": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "nota": "La extensión solo aplica si el festivo cae en un día que ella normalmente trabaja."
+    },
+    {
+      "id": "laura",
+      "nombre": "Laura Sánchez",
+      "rol": "Docente",
+      "fuenteAsistencia": "docentes",
+      "matchNames": [
+        "Laura Sánchez",
+        "Laura Sanchez",
+        "Laura"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": true,
+      "jornadaBase": {
+        "martes": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "17:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "jornadaConFestivo": {
+        "martes": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "16:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "nota": "La extensión solo aplica si el festivo cae en un día que ella normalmente trabaja."
+    },
+    {
+      "id": "camila",
+      "nombre": "Camila Rodríguez",
+      "alias": "Camila",
+      "rol": "Administración",
+      "fuenteAsistencia": "administrativos",
+      "matchNames": [
+        "Camila Rodríguez",
+        "Camila Rodriguez",
+        "Camila"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": true,
+      "jornadaBase": {
+        "lunes": {
+          "inicio": "11:30",
+          "fin": "18:30"
+        },
+        "martes": {
+          "inicio": "11:30",
+          "fin": "18:30"
+        },
+        "miercoles": {
+          "inicio": "11:30",
+          "fin": "18:30"
+        },
+        "jueves": {
+          "inicio": "11:30",
+          "fin": "18:30"
+        },
+        "viernes": {
+          "inicio": "11:30",
+          "fin": "18:30"
+        },
+        "sabado": {
+          "inicio": "08:30",
+          "fin": "16:30"
+        }
+      },
+      "jornadaConFestivo": {
+        "lunes": {
+          "inicio": "10:30",
+          "fin": "18:30"
+        },
+        "martes": {
+          "inicio": "10:30",
+          "fin": "18:30"
+        },
+        "miercoles": {
+          "inicio": "10:30",
+          "fin": "18:30"
+        },
+        "jueves": {
+          "inicio": "10:30",
+          "fin": "18:30"
+        },
+        "viernes": {
+          "inicio": "10:30",
+          "fin": "18:30"
+        },
+        "sabado": {
+          "inicio": "08:30",
+          "fin": "16:30"
+        }
+      },
+      "nota": "Licencia de maternidad/lactancia: entra 30 min después y sale 30 min antes."
+    },
+    {
+      "id": "liceth",
+      "nombre": "Liceth",
+      "rol": "Ventas",
+      "fuenteAsistencia": "administrativos",
+      "matchNames": [
+        "Liceth"
+      ],
+      "elegibleNovedades": true,
+      "elegibleAsistencia": true,
+      "jornadaBase": {
+        "lunes": {
+          "inicio": "11:00",
+          "fin": "19:00"
+        },
+        "martes": {
+          "inicio": "11:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "11:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "11:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "11:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      },
+      "jornadaConFestivo": {
+        "lunes": {
+          "inicio": "10:00",
+          "fin": "19:00"
+        },
+        "martes": {
+          "inicio": "10:00",
+          "fin": "19:00"
+        },
+        "miercoles": {
+          "inicio": "10:00",
+          "fin": "19:00"
+        },
+        "jueves": {
+          "inicio": "10:00",
+          "fin": "19:00"
+        },
+        "viernes": {
+          "inicio": "10:00",
+          "fin": "19:00"
+        },
+        "sabado": {
+          "inicio": "08:00",
+          "fin": "17:00"
+        }
+      }
+    }
+  ],
+  "realizadoresHorasExtras": [
+    "Andrea Catalina Medina Leal",
+    "Angie Camila Rodríguez",
+    "Jimmy Alexander Caballero Moreno",
+    "Emily Bejarano",
+    "Laura Sánchez",
+    "Camila Rodríguez",
+    "Liceth"
+  ],
+  "festivos": [
+    "2025-01-01",
+    "2025-01-06",
+    "2025-03-24",
+    "2025-04-17",
+    "2025-04-18",
+    "2025-05-01",
+    "2025-06-02",
+    "2025-06-23",
+    "2025-06-30",
+    "2025-07-20",
+    "2025-08-07",
+    "2025-08-18",
+    "2025-10-13",
+    "2025-11-03",
+    "2025-11-17",
+    "2025-12-08",
+    "2025-12-25",
+    "2026-01-01",
+    "2026-01-12",
+    "2026-03-23",
+    "2026-04-02",
+    "2026-04-03",
+    "2026-05-01",
+    "2026-05-18",
+    "2026-06-08",
+    "2026-06-15",
+    "2026-06-29",
+    "2026-07-20",
+    "2026-08-07",
+    "2026-08-17",
+    "2026-10-12",
+    "2026-11-02",
+    "2026-11-16",
+    "2026-12-08",
+    "2026-12-25"
+  ],
+  "tipos": [
+    {
+      "key": "incapacidad",
+      "label": "Incapacidad",
+      "icono": "🩺",
+      "fields": [
+        {
+          "type": "empleado",
+          "label": "Empleado",
+          "name": "nombre",
+          "required": true
+        },
+        {
+          "type": "number",
+          "label": "Tiempo de incapacidad (días)",
+          "name": "tiempo",
+          "required": true
+        },
+        {
+          "type": "date",
+          "label": "Fecha de inicio",
+          "name": "inicio",
+          "required": true
+        },
+        {
+          "type": "date",
+          "label": "Fecha de finalización",
+          "name": "fin",
+          "required": true
+        },
+        {
+          "type": "file",
+          "label": "Incapacidad médica",
+          "name": "archivo",
+          "accept": "application/pdf,image/*",
+          "required": true,
+          "full": true
+        }
+      ]
+    },
+    {
+      "key": "horas_extras",
+      "label": "Horas extras (solicitud)",
+      "icono": "⏱️",
+      "fields": [
+        {
+          "type": "empleado",
+          "label": "Solicitante",
+          "name": "solicitante",
+          "required": true
+        },
+        {
+          "type": "realizador",
+          "label": "Realizador",
+          "name": "realizador",
+          "required": true,
+          "autoFillSchedule": true
+        },
+        {
+          "type": "date",
+          "label": "Fecha",
+          "name": "fecha",
+          "required": true,
+          "autoFillSchedule": true
+        },
+        {
+          "type": "time",
+          "label": "Hora inicio",
+          "name": "inicio",
+          "required": true,
+          "scheduleRole": "inicio"
+        },
+        {
+          "type": "time",
+          "label": "Hora fin",
+          "name": "fin",
+          "required": true,
+          "scheduleRole": "fin"
+        },
+        {
+          "type": "textarea",
+          "label": "Motivo",
+          "name": "motivo",
+          "required": true,
+          "full": true
+        }
+      ]
+    },
+    {
+      "key": "clases_extra",
+      "label": "Clases extra",
+      "icono": "🎵",
+      "fields": [
+        {
+          "type": "empleado",
+          "label": "Nombre",
+          "name": "nombre",
+          "required": true
+        },
+        {
+          "type": "date",
+          "label": "Fecha de la clase",
+          "name": "fecha",
+          "required": true
+        },
+        {
+          "type": "select",
+          "label": "Tipo de clase",
+          "name": "tipo_clase",
+          "options": [
+            "MS",
+            "MV",
+            "MH"
+          ],
+          "required": true
+        },
+        {
+          "type": "number",
+          "label": "Cantidad de clases",
+          "name": "cantidad",
+          "required": true
+        },
+        {
+          "type": "number",
+          "label": "Valor unitario",
+          "name": "valor_unitario",
+          "readonly": true
+        },
+        {
+          "type": "number",
+          "label": "Valor total",
+          "name": "valor_total",
+          "readonly": true
+        },
+        {
+          "type": "textarea",
+          "label": "Observaciones",
+          "name": "observaciones",
+          "full": true
+        }
+      ]
+    },
+    {
+      "key": "bonificaciones",
+      "label": "Bonificaciones",
+      "icono": "✨",
+      "fields": [
+        {
+          "type": "empleado",
+          "label": "Empleado",
+          "name": "nombre",
+          "required": true
+        },
+        {
+          "type": "select",
+          "label": "Mes",
+          "name": "mes",
+          "options": [
+            "Enero",
+            "Febrero",
+            "Marzo",
+            "Abril",
+            "Mayo",
+            "Junio",
+            "Julio",
+            "Agosto",
+            "Septiembre",
+            "Octubre",
+            "Noviembre",
+            "Diciembre"
+          ],
+          "required": true
+        },
+        {
+          "type": "checkbox",
+          "label": "Tipo de bonificación",
+          "name": "tipo_bonificacion",
+          "options": [
+            "Transporte",
+            "Rendimiento",
+            "Sorpresa"
+          ],
+          "required": true,
+          "full": true
+        },
+        {
+          "type": "number",
+          "label": "Cantidad",
+          "name": "cantidad",
+          "required": true
+        },
+        {
+          "type": "number",
+          "label": "Valor unitario",
+          "name": "valor_unitario",
+          "readonly": true
+        },
+        {
+          "type": "number",
+          "label": "Valor total",
+          "name": "valor_total",
+          "readonly": true
+        }
+      ]
+    }
+  ]
+}

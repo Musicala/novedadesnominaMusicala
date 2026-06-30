@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>Nómina · Musicala</title>
+  <meta name="theme-color" content="#ffffff"/>
+  <meta name="description" content="Nómina Musicala: novedades, resumen, RIP, asistencia y nómina mes"/>
+  <link rel="stylesheet" href="./styles.css"/>
+
+  <!-- SheetJS (para leer XLSX en el navegador) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <section id="loginView" class="loginShell">
+    <div class="loginCard">
+      <div class="loginBrand">
+        <img src="./logo.png" alt="Musicala" class="loginLogo" onerror="this.style.display='none'"/>
+        <div>
+          <h1>Nómina Musicala</h1>
+          <p>Inicia sesión en los tres servicios con tu cuenta de Google.</p>
+        </div>
+      </div>
+
+      <div class="loginSteps">
+        <div class="loginStep" id="stepDocentes">
+          <div class="loginStepLabel">
+            <span class="loginStepNum" id="numDocentes">1</span>
+            <div>
+              <strong>Nómina · Docentes</strong>
+              <div class="small muted">Acceso principal a la app</div>
+            </div>
+            <span class="loginStepCheck hidden" id="chkDocentes">✓</span>
+          </div>
+          <button class="btn primary googleBtn" id="btnLoginDocentes" type="button">
+            <span class="googleMark">G</span><span>Ingresar</span>
+          </button>
+        </div>
+
+        <div class="loginStep hidden" id="stepRip">
+          <div class="loginStepLabel">
+            <span class="loginStepNum" id="numRip">2</span>
+            <div>
+              <strong>Clases RIP</strong>
+              <div class="small muted">Registro de clases externas</div>
+            </div>
+            <span class="loginStepCheck hidden" id="chkRip">✓</span>
+          </div>
+          <button class="btn primary googleBtn" id="btnLoginRip" type="button">
+            <span class="googleMark">G</span><span>Ingresar</span>
+          </button>
+        </div>
+
+        <div class="loginStep hidden" id="stepAdmin">
+          <div class="loginStepLabel">
+            <span class="loginStepNum" id="numAdmin">3</span>
+            <div>
+              <strong>Nómina · Admin</strong>
+              <div class="small muted">Novedades y perfiles del equipo</div>
+            </div>
+            <span class="loginStepCheck hidden" id="chkAdmin">✓</span>
+          </div>
+          <button class="btn primary googleBtn" id="btnLoginAdmin" type="button">
+            <span class="googleMark">G</span><span>Ingresar</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="loginStatus" class="small status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <div id="appShell" class="hidden">
+  <header class="topbar">
+    <div class="brand">
+      <img src="./logo.png" alt="Musicala" class="logoImg" onerror="this.style.display='none'"/>
+      <div class="logoDot" aria-hidden="true"></div>
+      <div>
+        <div class="title">Nómina · Musicala</div>
+        <div class="subtitle">Registrar · Resumen · RIP · Asistencia · Horarios · Nómina mes</div>
+      </div>
+    </div>
+    <div class="actions">
+      <span id="authUser" class="authUser"></span>
+      <button id="btnLogout" class="btn ghost">Salir</button>
+      <button id="btnRefresh" class="btn">Actualizar</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="tabs" aria-label="Secciones">
+      <button class="tab active" data-tab="registrar">Registrar</button>
+      <button class="tab" data-tab="solicitudes">Solicitudes</button>
+      <button class="tab" data-tab="resumen">Resumen mensual</button>
+      <button class="tab" data-tab="rip">Clases (RIP)</button>
+      <button class="tab" data-tab="asistencia">Asistencia equipo</button>
+      <button class="tab" data-tab="horarios">Horarios</button>
+      <button class="tab" data-tab="nomina">Nómina mes</button>
+      <button class="tab" data-tab="equipo">Equipo</button>
+    </nav>
+
+    <section id="view-registrar" class="card"></section>
+
+    <section id="view-solicitudes" class="card hidden">
+      <div class="cardHead">
+        <h2>Solicitudes y seguimiento</h2>
+        <div class="hint">Licencias y permisos revisables. Cada empleado ve el estado de sus solicitudes; administración puede gestionarlas.</div>
+      </div>
+
+      <div class="summaryBar solicitudesKpis">
+        <div class="kpi"><div class="kpiLabel">Pendientes</div><div class="kpiValue" id="solPendientes">0</div></div>
+        <div class="kpi"><div class="kpiLabel">En proceso</div><div class="kpiValue" id="solProceso">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Aprobadas</div><div class="kpiValue" id="solAprobadas">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Denegadas</div><div class="kpiValue" id="solDenegadas">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Total</div><div class="kpiValue" id="solTotal">0</div></div>
+      </div>
+
+      <div class="grid">
+        <label class="wide">
+          <span>Buscar</span>
+          <input id="solQ" placeholder="Nombre, tipo, detalle..." />
+        </label>
+        <label>
+          <span>Documento</span>
+          <input id="solDocumento" placeholder="Número de documento" />
+        </label>
+        <label>
+          <span>Tipo</span>
+          <select id="solTipo">
+            <option value="">Todos</option>
+            <option value="incapacidad">Incapacidad</option>
+            <option value="remunerada">Licencia remunerada</option>
+            <option value="no_remunerada">Licencia no remunerada</option>
+          </select>
+        </label>
+        <label>
+          <span>Estado</span>
+          <select id="solEstado">
+            <option value="">Todos</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="aprobado">Aprobado</option>
+            <option value="denegado">Denegado</option>
+          </select>
+        </label>
+        <div class="wide rowActions">
+          <button id="btnLoadSolicitudes" class="btn">Actualizar</button>
+        </div>
+      </div>
+
+      <div id="solicitudesList" class="list"></div>
+    </section>
+
+    <section id="view-resumen" class="card hidden">
+      <div class="cardHead">
+        <h2>Resumen mensual</h2>
+        <div class="hint">Lista estilo resumen por persona y por tipo, con KPIs rápidos.</div>
+      </div>
+
+      <div class="grid">
+        <label>
+          <span>Mes y año</span>
+          <input id="sMes" type="month" />
+        </label>
+
+        <label>
+          <span>Persona del equipo</span>
+          <select id="sPersona"><option value="">Todas</option></select>
+        </label>
+
+        <label>
+          <span>Documento</span>
+          <input id="sDocumento" placeholder="Número de documento" />
+        </label>
+
+        <label>
+          <span>Estado (filtro)</span>
+          <input id="sEstado" placeholder="Pendiente / Aprobado / Rechazado / Pagado" />
+        </label>
+
+        <label class="wide">
+          <span>Buscar</span>
+          <input id="sQ" placeholder="detalle / subtipo / observaciones..." />
+        </label>
+
+        <div class="wide rowActions">
+          <button id="btnApplySummary" class="btn">Aplicar</button>
+          <button id="btnClearSummary" class="btn ghost">Limpiar</button>
+        </div>
+      </div>
+
+      <div class="summaryBar">
+        <div class="kpi"><div class="kpiLabel">Registros</div><div class="kpiValue" id="kpiCount">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Horas total</div><div class="kpiValue" id="kpiHours">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Personas</div><div class="kpiValue" id="kpiPeople">0</div></div>
+      </div>
+
+      <div id="summaryList" class="list"></div>
+    </section>
+
+    <section id="view-rip" class="card hidden">
+      <div class="cardHead">
+        <h2>Clases (RIP) · Registro de clases</h2>
+        <div class="hint">Calendario mensual de clases. Los días marcados en naranja tienen clases fuera de jornada habitual.</div>
+      </div>
+
+      <div class="grid">
+        <label>
+          <span>Mes</span>
+          <input id="rMes" type="month" />
+        </label>
+        <label class="wide">
+          <span>Docente</span>
+          <div id="rDocente" class="ripTeacherChecklist"></div>
+        </label>
+        <label>
+          <span>Tipo de novedad RIP</span>
+          <select id="rSoloFuera">
+            <option value="si" selected>Clases fuera de jornada</option>
+            <option value="transporte">Bonificación de transporte</option>
+            <option value="no">No (mostrar todo)</option>
+          </select>
+        </label>
+        <label class="wide">
+          <span>Buscar</span>
+          <input id="rQ" placeholder="docente / modalidad / clasificación..." />
+        </label>
+        <div class="wide rowActions">
+          <button id="btnLoadRIP" class="btn">Actualizar</button>
+          <button id="btnExportCSV" class="btn ghost">Exportar CSV</button>
+        </div>
+      </div>
+
+      <div class="summaryBar">
+        <div class="kpi"><div class="kpiLabel">Clases</div><div class="kpiValue" id="rKpiCount">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Fuera jornada</div><div class="kpiValue" id="rKpiOut">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Horas (sum)</div><div class="kpiValue" id="rKpiHours">0</div></div>
+      </div>
+
+      <div class="split">
+        <div class="panel"><div class="panelHead"><div class="panelTitle">Por modalidad</div></div><div id="rByModalidad" class="miniList"></div></div>
+        <div class="panel"><div class="panelHead"><div class="panelTitle">Por clasificación</div></div><div id="rByClasificacion" class="miniList"></div></div>
+      </div>
+
+      <div class="divider"></div>
+      <div id="ripCalendar" class="ripCalendar"></div>
+      <div id="ripDayDetail" class="ripDayDetail hidden"></div>
+    </section>
+
+    <section id="view-asistencia" class="card hidden">
+      <div class="cardHead">
+        <h2>Asistencia de equipo</h2>
+        <div class="hint">Cruza las marcaciones de Firebase de docentes y administrativos contra la jornada esperada configurada por persona.</div>
+      </div>
+
+      <div class="grid">
+        <label>
+          <span>Mes</span>
+          <input id="aMes" type="month" />
+        </label>
+
+        <label>
+          <span>Fuente</span>
+          <select id="aFuente"><option value="todos">Todas las fuentes</option></select>
+        </label>
+
+        <label class="wide">
+          <span>Empleado</span>
+          <select id="aEmpleado"><option value="todos">Todos los empleados</option></select>
+        </label>
+
+        <div class="wide rowActions">
+          <button id="btnLoadAsistencia" class="btn">Actualizar Firebase</button>
+          <button id="btnClearAsistenciaCache" class="btn ghost">Limpiar caché</button>
+        </div>
+      </div>
+
+      <div class="summaryBar">
+        <div class="kpi"><div class="kpiLabel">Días esperados</div><div class="kpiValue" id="aKpiExpected">0</div></div>
+        <div class="kpi"><div class="kpiLabel">OK</div><div class="kpiValue" id="aKpiOk">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Ausencias</div><div class="kpiValue" id="aKpiAbsent">0</div></div>
+        <div class="kpi"><div class="kpiLabel">A revisar</div><div class="kpiValue" id="aKpiReview">0</div></div>
+      </div>
+
+      <div class="sectionTitle">Días a revisar</div>
+      <div id="asistenciaAlerts" class="list"></div>
+
+      <div class="sectionTitle">Detalle por persona</div>
+      <div id="asistenciaPeople" class="attendancePeople"></div>
+    </section>
+
+    <section id="view-horarios" class="card hidden">
+      <div class="cardHead">
+        <h2>Horarios del equipo</h2>
+        <div class="hint">Fuente única de jornadas. Las semanas con festivo usan la jornada extendida si el festivo cae en un día que esa persona normalmente trabaja.</div>
+      </div>
+      <div id="horariosGrid" class="horariosGrid"></div>
+    </section>
+
+    <section id="view-nomina" class="card hidden">
+      <div class="cardHead">
+        <h2>Nómina mes (tu Excel en pantalla)</h2>
+        <div class="hint">Sube el <b>.xlsx</b> y se renderiza la hoja “Nomina mes” con valores + fórmulas. Esto muestra lo que ya trae el archivo. No recalcula como Excel.</div>
+      </div>
+
+      <div id="nominaCalculator"></div>
+
+      <div class="divider"></div>
+      <div class="cardHead">
+        <h2>Excel de referencia</h2>
+        <div class="hint">Sube el <b>.xlsx</b> para revisar la hoja de nómina original. Esta vista no recalcula como Excel.</div>
+      </div>
+
+      <div class="grid">
+        <label class="wide">
+          <span>Cargar Excel (.xlsx)</span>
+          <input id="nXlsx" type="file" accept=".xlsx,.xlsm,.xls" />
+        </label>
+
+        <div class="wide rowActions">
+          <button id="btnClearExcel" class="btn ghost" type="button">Quitar Excel</button>
+        </div>
+      </div>
+
+      <div class="excelWrap" id="excelWrap"><div class="small">Sube el archivo de nómina para verlo aquí.</div></div>
+      <div class="padBottom"></div>
+    </section>
+
+    <section id="view-equipo" class="card hidden"></section>
+  </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
