@@ -2,6 +2,9 @@
   "firebase": {
     "enabled": true
   },
+  "notificaciones": {
+    "appsScriptUrl": ""
+  },
   "roles": {
     "admin": [
       "alekcaballeromusic@gmail.com",

@@ -288,6 +288,41 @@ export async function listEquipoFirestore() {
   return listCollection("admin", `${ADMIN_APP_ROOT}/empleados`, 1000);
 }
 
+export async function getDocument(projectKey, documentPath) {
+  const project = FIREBASE_PROJECTS[projectKey];
+  const relativePath = String(documentPath || "").includes("/documents/")
+    ? String(documentPath).split("/documents/").pop()
+    : String(documentPath || "");
+  const url = `${FIRESTORE_BASE}/${project.projectId}/databases/(default)/documents/${relativePath}?key=${project.apiKey}`;
+  const idToken = await getProjectToken(projectKey);
+  const res = await fetch(url, { cache: "no-store", headers: { Authorization: `Bearer ${idToken}` } });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `No se pudo leer ${relativePath}`);
+  }
+  return decodeDocument(await res.json());
+}
+
+/* ── Nómina mensual (persistencia por periodo YYYY-MM) ── */
+const NOMINA_MENSUAL_COLLECTION = `${ADMIN_APP_ROOT}/nomina_mensual`;
+
+export async function saveNominaMes(periodo, data) {
+  return updateDocument("admin", `${NOMINA_MENSUAL_COLLECTION}/${periodo}`, {
+    ...data,
+    periodo,
+    actualizadoEn: new Date().toISOString()
+  });
+}
+
+export async function getNominaMes(periodo) {
+  return getDocument("admin", `${NOMINA_MENSUAL_COLLECTION}/${periodo}`);
+}
+
+export async function listNominaMeses() {
+  return listCollection("admin", NOMINA_MENSUAL_COLLECTION, 1000);
+}
+
 function isInMonth(dateYmd, month) {
   return !month || String(dateYmd || "").startsWith(month);
 }
@@ -571,6 +606,7 @@ export async function listNovedadesFirestore(filters = {}) {
       mes: monthFromNovedad(row),
       horas: row.horas || row.cantidad || "",
       tipo: row.tipoLabel || row.tipo || "",
+      rawTipo: row.tipo || "",
       estado: row.estado || ""
     }))
     .filter((row) => {

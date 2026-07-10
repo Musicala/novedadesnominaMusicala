@@ -18,6 +18,7 @@ const SOPORTES_DIR_BY_TIPO = {
   incapacidad: "incapacidades",
   remunerada: "licencias_remuneradas",
   no_remunerada: "licencias_no_remuneradas",
+  cambio_horario: "cambios_horario",
   horas_extras: "horas_extras",
   clases_extra: "clases_extra",
   bonificaciones: "bonificaciones"
@@ -222,6 +223,18 @@ const TIPOS = {
     ],
     motivos: ["Trámites personales", "Viaje personal", "Cita médica sin incapacidad", "Estudios o capacitación", "Situación familiar especial", "Otro"]
   },
+  cambio_horario: {
+    label: "Cambio de horario",
+    icon: "🔄",
+    descripcion: "Solicita ajustar tu horario o reponer el tiempo. Queda pendiente de aprobación administrativa.",
+    ejemplos: [
+      "<strong>Cita o trámite puntual</strong> — mueves tus clases o jornada a otra franja el mismo día",
+      "<strong>Reposición de tiempo</strong> — recuperas en otra fecha las horas que no cubriste",
+      "<strong>Intercambio de jornada</strong> — acuerdas con otro colaborador cubrir y reponer",
+      "<strong>Ajuste temporal</strong> — cambio de horario por un periodo definido"
+    ],
+    motivos: ["Cita o trámite personal", "Situación familiar", "Estudios o capacitación", "Reposición de tiempo", "Intercambio de jornada", "Otro"]
+  },
   horas_extras: {
     label: "Horas extras",
     icon: "⏱️",
@@ -383,7 +396,21 @@ function docLookupHTML() {
             <input name="empleadoEmail" type="hidden" />
             <div class="wide small muted docLookupStatus"></div>`;
 }
-function buildAutorizacionText(data) {
+
+// Bloque "Datos del colaborador" con el número de documento como guía principal:
+// se ingresa primero, autorrellena desde Equipo si el documento existe y, si no,
+// permite completar el nombre y los demás datos manualmente.
+function colaboradorDatosHTML(e, docOpts) {
+  return `
+            <input name="documentoEmpleado" type="hidden" />
+            <input name="empleadoEmail" type="hidden" />
+            <label><span>Número de documento *</span><input name="numeroDocumento" type="text" required placeholder="Ej: 1234567890" /></label>
+            <div class="wide small muted docLookupStatus"></div>
+            <label class="wide"><span>Empleado *</span><select name="nombre" required>${e}</select></label>
+            <label><span>Tipo de documento *</span><select name="tipoDocumento" required>${docOpts}</select></label>
+            <label class="wide"><span>Cargo / rol en Musicala *</span><input name="cargo" type="text" required placeholder="Ej: Docente de guitarra" /></label>`;
+}
+export function buildAutorizacionText(data) {
   const {
     nombreCompleto = "[nombre completo]",
     tipoDocumento = "[tipo doc]",
@@ -394,6 +421,19 @@ function buildAutorizacionText(data) {
     motivoBreve = "[motivo]"
   } = data;
   return `Yo, <strong>${esc(nombreCompleto)}</strong>, identificado(a) con <strong>${esc(tipoDocumento)}</strong> No. <strong>${esc(numeroDocumento)}</strong>, en mi calidad de <strong>${esc(cargo)}</strong> en Musicala, autorizo a la empresa para que realice el descuento correspondiente a <strong>${esc(numeroDias)}</strong> día(s) de inasistencia laboral no remunerada ocurrida el <strong>${fmtDate(fechaAusencia)}</strong>, debido a <em>${esc(motivoBreve)}</em>.<br><br>Declaro que he sido informado(a) del procedimiento y acepto este descuento como parte del acuerdo sobre la recuperación o ajuste en mis pagos, según lo acordado con el área administrativa.<br><br><strong>Firma del colaborador:</strong><br><br>___________________________<br>${esc(nombreCompleto)}<br>C.C. No. ${esc(numeroDocumento)}`;
+}
+
+export function buildCambioHorarioText(data) {
+  const {
+    nombreCompleto = "[nombre completo]",
+    tipoDocumento = "[tipo doc]",
+    numeroDocumento = "[número]",
+    cargo = "[cargo]",
+    fechaAfectada = "",
+    motivoBreve = "[motivo]",
+    propuesta = "[propuesta de horario o reposición]"
+  } = data;
+  return `Yo, <strong>${esc(nombreCompleto)}</strong>, identificado(a) con <strong>${esc(tipoDocumento)}</strong> No. <strong>${esc(numeroDocumento)}</strong>, en mi calidad de <strong>${esc(cargo)}</strong> en Musicala, solicito autorización para realizar un <strong>cambio de horario o reposición de tiempo</strong> correspondiente al <strong>${fmtDate(fechaAfectada)}</strong>, debido a <em>${esc(motivoBreve)}</em>.<br><br>Mi propuesta de horario o reposición es la siguiente: <em>${esc(propuesta)}</em>.<br><br>Declaro que esta es una <strong>solicitud</strong> que queda sujeta a revisión y aprobación del área administrativa, y me comprometo a cumplir el ajuste una vez sea autorizado. Podré consultar el estado de mi solicitud en la sección de Solicitudes.<br><br><strong>Firma del colaborador:</strong><br><br>___________________________<br>${esc(nombreCompleto)}<br>C.C. No. ${esc(numeroDocumento)}`;
 }
 
 // ── HTML principal ────────────────────────────────────────────────────────────
@@ -469,13 +509,7 @@ function buildFormHTML(config, session = {}) {
         <div id="fields-remunerada" class="tipoFields hidden">
           <div class="formSection">Datos del colaborador</div>
           <div class="grid">
-            <input name="documentoEmpleado" type="hidden" />
-            <input name="empleadoEmail" type="hidden" />
-            <div class="wide small muted docLookupStatus"></div>
-            <label class="wide"><span>Empleado *</span><select name="nombre" required>${e}</select></label>
-            <label><span>Tipo de documento *</span><select name="tipoDocumento" required>${docOpts}</select></label>
-            <label><span>Número de documento *</span><input name="numeroDocumento" type="text" required placeholder="Ej: 1234567890" /></label>
-            <label class="wide"><span>Cargo / rol en Musicala *</span><input name="cargo" type="text" required placeholder="Ej: Docente de guitarra" /></label>
+            ${colaboradorDatosHTML(e, docOpts)}
           </div>
           <div class="formSection">Detalles del permiso</div>
           <div class="grid">
@@ -498,13 +532,7 @@ function buildFormHTML(config, session = {}) {
         <div id="fields-no_remunerada" class="tipoFields hidden">
           <div class="formSection">Datos del colaborador</div>
           <div class="grid">
-            <input name="documentoEmpleado" type="hidden" />
-            <input name="empleadoEmail" type="hidden" />
-            <div class="wide small muted docLookupStatus"></div>
-            <label class="wide"><span>Empleado *</span><select name="nombre" required>${e}</select></label>
-            <label><span>Tipo de documento *</span><select name="tipoDocumento" required>${docOpts}</select></label>
-            <label><span>Número de documento *</span><input name="numeroDocumento" type="text" required placeholder="Ej: 1234567890" /></label>
-            <label class="wide"><span>Cargo / rol en Musicala *</span><input name="cargo" type="text" required placeholder="Ej: Docente de guitarra" /></label>
+            ${colaboradorDatosHTML(e, docOpts)}
           </div>
           <div class="formSection">Detalles del permiso</div>
           <div class="grid">
@@ -535,6 +563,79 @@ function buildFormHTML(config, session = {}) {
             <div class="authPreviewWrap">
               <div class="authPreviewLabel">Vista previa · Autorización de descuento</div>
               <div id="authPreview" class="authPreview"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── CAMBIO DE HORARIO ── -->
+        <div id="fields-cambio_horario" class="tipoFields hidden">
+          <div class="formSection">Datos del colaborador</div>
+          <div class="grid">
+            ${colaboradorDatosHTML(e, docOpts)}
+          </div>
+
+          <div class="formSection">¿Tu situación implica un cambio de horario?</div>
+          <div class="grid">
+            <div class="wide">
+              <span class="fieldLabel">¿La situación implica un cambio de horario o reposición de tiempo? *</span>
+              <div class="checkboxGroup">
+                <label class="checkItem">
+                  <input type="radio" name="implicaCambio" value="si" id="chImplicaSi" />
+                  <span>Sí, propongo un cambio de horario o reposición</span>
+                </label>
+                <label class="checkItem">
+                  <input type="radio" name="implicaCambio" value="no" id="chImplicaNo" />
+                  <span>No implica cambio de horario ni reposición</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Redirección cuando NO implica cambio de horario -->
+          <div id="chRedirectNoRem" class="banner hidden">
+            <span class="bannerIcon">💡</span>
+            <div>
+              <strong>Esto corresponde a una licencia no remunerada</strong>
+              <p>Si tu ausencia no implica un cambio de horario ni reposición de tiempo, debes registrarla como <strong>Licencia no remunerada</strong>.</p>
+              <button type="button" class="btn small" id="chIrNoRem">Ir a Licencia no remunerada</button>
+            </div>
+          </div>
+
+          <!-- Propuesta cuando SÍ implica cambio de horario -->
+          <div id="chPropuesta" class="hidden">
+            <div class="formSection">Detalles del permiso</div>
+            <div class="grid">
+              <label><span>Fecha inicio *</span><input name="fechaInicio" type="date" /></label>
+              <label><span>Fecha fin <span class="optional">(si es más de 1 día)</span></span><input name="fechaFin" type="date" /></label>
+              <label><span>Motivo *</span>
+                <select name="motivo">
+                  <option value="">Selecciona</option>
+                  ${TIPOS.cambio_horario.motivos.map((m) => `<option>${esc(m)}</option>`).join("")}
+                </select>
+              </label>
+              <label class="wide"><span>Descripción *</span><textarea name="descripcion" rows="3" placeholder="Describe brevemente la situación…"></textarea></label>
+              <label class="wide"><span>Propuesta de horario o reposición de tiempo *</span>
+                <textarea id="chPropuestaTexto" name="propuesta" rows="3" placeholder="Ej: el martes traslado mis clases de 3–5 pm a 6–8 pm; o repongo las 2 horas el sábado 10–12 am…"></textarea>
+              </label>
+              <label class="wide"><span>Soporte o constancia <span class="optional">(opcional · PDF o imagen)</span></span>
+                <input name="archivoSoporte" id="cambioHorarioArchivo" type="file" accept="application/pdf,image/*" />
+              </label>
+            </div>
+
+            <div class="formSection authSection">
+              Solicitud sujeta a revisión administrativa
+              <span class="reqBadge">Pendiente</span>
+            </div>
+            <div class="authBox">
+              <p class="authNote">Esta es una <strong>solicitud</strong> de autorización de cambio de horario. Al enviarla se registra como pendiente; podrás revisar su estado (en proceso, aprobada o denegada) en la sección de <strong>Solicitudes</strong>.</p>
+              <div class="grid">
+                <label><span>Fecha específica afectada *</span><input id="chFechaAfectada" name="fechaAusencia" type="date" /></label>
+                <label class="wide"><span>Motivo breve para el documento *</span><input id="chMotivoBreve" name="motivoBreve" type="text" placeholder="Ej: cita médica, situación familiar…" /></label>
+              </div>
+              <div class="authPreviewWrap">
+                <div class="authPreviewLabel">Vista previa · Autorización de cambio de horario</div>
+                <div id="chPreview" class="authPreview"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -775,6 +876,10 @@ function wireForm(container, config, session = {}) {
     setStatus(status, "", "");
 
     if (selectedTipo === "no_remunerada") updateAuthPreview(container);
+    if (selectedTipo === "cambio_horario") setupCambioHorario(container, config, () => {
+      const radio = tipoGrid.querySelector('input[name="tipoNovedad"][value="no_remunerada"]');
+      if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
     if (selectedTipo === "horas_extras") setupHorasExtrasAutofill(container, config);
     if (selectedTipo === "clases_extra") setupClasesExtraCalc(container, config);
     if (selectedTipo === "bonificaciones") setupBonificacionesCalc(container, config);
@@ -792,6 +897,23 @@ function wireForm(container, config, session = {}) {
       const checked = container.querySelectorAll(".boniCheck:checked");
       if (!checked.length) {
         setStatus(status, "Selecciona al menos un tipo de bonificación.", "err");
+        return;
+      }
+    }
+
+    if (selectedTipo === "cambio_horario") {
+      const implica = container.querySelector('input[name="implicaCambio"]:checked')?.value;
+      if (!implica) {
+        setStatus(status, "Indica si tu situación implica un cambio de horario o reposición.", "err");
+        return;
+      }
+      if (implica === "no") {
+        setStatus(status, "Sin cambio de horario ni reposición, regístralo como Licencia no remunerada.", "err");
+        return;
+      }
+      const propuesta = container.querySelector("#chPropuestaTexto")?.value.trim();
+      if (!propuesta) {
+        setStatus(status, "Describe tu propuesta de cambio de horario o reposición.", "err");
         return;
       }
     }
@@ -825,7 +947,7 @@ function wireForm(container, config, session = {}) {
 
       // Validación y subida de soporte a musicala-admin-hub.firebasestorage.app
       const REQUIEREN_SOPORTE = ["incapacidad", "remunerada", "no_remunerada"];
-      const FILE_INPUT_ID = { incapacidad: "incapArchivo", remunerada: "remArchivo", no_remunerada: "noRemArchivo" };
+      const FILE_INPUT_ID = { incapacidad: "incapArchivo", remunerada: "remArchivo", no_remunerada: "noRemArchivo", cambio_horario: "cambioHorarioArchivo" };
       const specificFileInput = FILE_INPUT_ID[selectedTipo] ? $(`#${FILE_INPUT_ID[selectedTipo]}`) : null;
       const generalFileInput = $("#soporteGeneralArchivo");
       const file = specificFileInput?.files?.[0] || generalFileInput?.files?.[0] || null;
@@ -856,7 +978,7 @@ function wireForm(container, config, session = {}) {
         const emp = findEmployeeByDocument(config, data.empleadoId);
         data.empleadoEmail = employeeEmail(emp) || session.email || "";
       }
-      data.estado     = ["incapacidad","remunerada","no_remunerada"].includes(selectedTipo) ? "pendiente" : "registrado";
+      data.estado     = ["incapacidad","remunerada","no_remunerada","cambio_horario"].includes(selectedTipo) ? "pendiente" : "registrado";
       data.solicitanteEmail = session.email || "";
       data.creadoPorEmail = session.email || "";
       data.empleadoEmail = data.empleadoEmail || session.email || "";
@@ -996,6 +1118,8 @@ function setupDocumentLookup(container, config, tipo) {
 
 function updateAuthPreview(container) {
   const $ = (s) => container.querySelector(s);
+  updateCambioHorarioPreview(container);
+
   const preview = $("#authPreview");
   if (!preview) return;
 
@@ -1012,6 +1136,66 @@ function updateAuthPreview(container) {
     fechaAusencia:   $("#noRemFechaAusencia")?.value,
     motivoBreve:     $("#noRemMotivoBreve")?.value
   });
+}
+
+// ── Cambio de horario ─────────────────────────────────────────────────────────
+function updateCambioHorarioPreview(container) {
+  const section = container.querySelector("#fields-cambio_horario");
+  const preview = container.querySelector("#chPreview");
+  if (!section || !preview) return;
+  const nombreEl = section.querySelector("[name='nombre']");
+  const nombreManualEl = section.querySelector("[name='nombreManual']");
+  preview.innerHTML = buildCambioHorarioText({
+    nombreCompleto:  nombreEl?.value || nombreManualEl?.value,
+    tipoDocumento:   section.querySelector("[name='tipoDocumento']")?.value,
+    numeroDocumento: section.querySelector("[name='numeroDocumento']")?.value,
+    cargo:           section.querySelector("[name='cargo']")?.value,
+    fechaAfectada:   container.querySelector("#chFechaAfectada")?.value,
+    motivoBreve:     container.querySelector("#chMotivoBreve")?.value,
+    propuesta:       container.querySelector("#chPropuestaTexto")?.value
+  });
+}
+
+function setupCambioHorario(container, config, goToNoRemunerada) {
+  const section = container.querySelector("#fields-cambio_horario");
+  if (!section) return;
+  const redirect  = section.querySelector("#chRedirectNoRem");
+  const propuesta = section.querySelector("#chPropuesta");
+  const irNoRem   = section.querySelector("#chIrNoRem");
+
+  function applyImplica() {
+    const val = section.querySelector('input[name="implicaCambio"]:checked')?.value;
+    redirect?.classList.toggle("hidden", val !== "no");
+    propuesta?.classList.toggle("hidden", val !== "si");
+    if (val === "si") updateCambioHorarioPreview(container);
+  }
+
+  if (section.dataset.cambioHorarioReady !== "1") {
+    section.dataset.cambioHorarioReady = "1";
+    section.querySelectorAll('input[name="implicaCambio"]').forEach((r) =>
+      r.addEventListener("change", applyImplica)
+    );
+    irNoRem?.addEventListener("click", () => { if (typeof goToNoRemunerada === "function") goToNoRemunerada(); });
+
+    // Cualquier cambio en los datos que alimentan la carta refresca la vista previa
+    ["nombre", "tipoDocumento", "numeroDocumento", "cargo"].forEach((name) => {
+      section.querySelectorAll(`[name="${name}"]`).forEach((el) => {
+        el.addEventListener("input", () => updateCambioHorarioPreview(container));
+        el.addEventListener("change", () => updateCambioHorarioPreview(container));
+      });
+    });
+    ["#chFechaAfectada", "#chMotivoBreve", "#chPropuestaTexto"].forEach((sel) => {
+      section.querySelector(sel)?.addEventListener("input", () => updateCambioHorarioPreview(container));
+    });
+    // Sincroniza la fecha de inicio con la fecha específica afectada
+    section.querySelector('[name="fechaInicio"]')?.addEventListener("change", (ev) => {
+      const fa = container.querySelector("#chFechaAfectada");
+      if (fa && !fa.value) fa.value = ev.target.value;
+      updateCambioHorarioPreview(container);
+    });
+  }
+
+  applyImplica();
 }
 
 // ── Autofill horas extras ─────────────────────────────────────────────────────

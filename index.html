@@ -337,6 +337,22 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Modal genérico (soportes, autorización) -->
+  <div id="modalOverlay" class="modalOverlay hidden" role="dialog" aria-modal="true">
+    <div class="modalCard">
+      <div class="modalHead">
+        <strong id="modalTitle">Detalle</strong>
+        <div class="modalHeadActions">
+          <a id="modalOpenLink" class="btn ghost small hidden" target="_blank" rel="noreferrer">Abrir en pestaña</a>
+          <button id="modalPrint" class="btn ghost small hidden" type="button">Imprimir</button>
+          <button id="modalClose" class="btn ghost small" type="button" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+      <div id="modalBody" class="modalBody"></div>
+    </div>
+  </div>
+
   <script type="module" src="./app.js"></script>
 </body>
 </html>

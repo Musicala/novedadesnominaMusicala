@@ -1,7 +1,7 @@
-import { renderRegistrar, prefillRegistrar } from "./permisos.js";
+import { renderRegistrar, prefillRegistrar, buildAutorizacionText, buildCambioHorarioText } from "./permisos.js";
 import { renderEquipo } from "./equipo.js";
 import { countBy, toCSVVisible, defaultJornadas, isOutsideJornada, ripClassCountKey, ripFinalCategory, ripParticipantCounts } from "./rip.js";
-import { NOMINA_COLUMNS, summarizeNovedades, applyRIPExtras, computeDiasTrabajados, computeSalarioTrabajado, num, ARL_RATES, TIPOS_CALCULO_NOMINA, calcularNominaCompleta } from "./nomina.js";
+import { NOMINA_COLUMNS, summarizeNovedades, applyRIPExtras, computeDiasTrabajados, computeSalarioTrabajado, num, ARL_RATES, TIPOS_CALCULO_NOMINA, calcularNominaCompleta, calcularPrestaciones } from "./nomina.js";
 import {
   fetchFirebaseAttendanceBundle,
   createDocument,
@@ -11,6 +11,9 @@ import {
   listEquipoFirestore,
   listNovedadesFirestore,
   listSolicitudesRevision,
+  saveNominaMes,
+  getNominaMes,
+  listNominaMeses,
   getProjectToken,
   mergeFirebaseEmployees,
   onMainAuthChanged,
@@ -494,6 +497,47 @@ function hydrateSummaryPeople() {
   s.persona.value = current;
 }
 
+const TIPO_META = {
+  incapacidad:    { label: "Incapacidad médica",     icon: "🏥", cls: "tIncap" },
+  remunerada:     { label: "Licencia remunerada",    icon: "💼", cls: "tRem" },
+  no_remunerada:  { label: "Licencia no remunerada", icon: "📄", cls: "tNoRem" },
+  cambio_horario: { label: "Cambio de horario",      icon: "🔄", cls: "tCambio" },
+  horas_extras:   { label: "Horas extra",            icon: "⏱️", cls: "tHoras" },
+  clases_extra:   { label: "Clases extra",           icon: "🎵", cls: "tClases" },
+  bonificaciones: { label: "Bonificación",           icon: "🎁", cls: "tBoni" }
+};
+
+function tipoMeta(row) {
+  const key = String(row.rawTipo || "").trim();
+  return TIPO_META[key] || { label: row.tipo || "Novedad", icon: "•", cls: "tOtro" };
+}
+
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts[1]?.[0] || "")).toUpperCase();
+}
+
+function periodoNovedad(r) {
+  const fmt = (d) => {
+    if (!d) return "";
+    const dt = new Date(d);
+    return Number.isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
+  };
+  if (r.fechaInicio) return r.fechaFin && r.fechaFin !== r.fechaInicio ? `${fmt(r.fechaInicio)} → ${fmt(r.fechaFin)}` : fmt(r.fechaInicio);
+  if (r.fechaAusencia) return fmt(r.fechaAusencia);
+  return r.mes || "";
+}
+
+function summaryEstadoClass(estado) {
+  const e = normKey(estado);
+  if (e === "aprobado" || e === "pagado") return "ok";
+  if (e === "denegado" || e === "rechazado") return "danger";
+  if (e === "en_proceso") return "warn";
+  if (e === "registrado") return "soft";
+  return "soft";
+}
+
 function renderSummary(rows) {
   const totalHours = rows.reduce((a, r) => a + toNumber(r.horas), 0);
   const peopleSet = new Set(rows.map((r) => String(r.persona || "").trim()).filter(Boolean));
@@ -502,75 +546,177 @@ function renderSummary(rows) {
   if (kpi.hours) kpi.hours.textContent = String(Math.round(totalHours * 100) / 100);
   if (kpi.people) kpi.people.textContent = String(peopleSet.size);
 
-  const byPerson = new Map();
-  for (const r of rows) {
-    const person = String(r.persona || "(Sin persona)").trim() || "(Sin persona)";
-    const tipo = String(r.tipo || "(Sin tipo)").trim() || "(Sin tipo)";
-    const horas = toNumber(r.horas);
-    if (!byPerson.has(person)) byPerson.set(person, new Map());
-    const byTipo = byPerson.get(person);
-    const cur = byTipo.get(tipo) || { count: 0, hours: 0, ejemplos: [] };
-    cur.count += 1;
-    cur.hours += horas;
-    const det = String(r.detalle || "").trim();
-    if (det && cur.ejemplos.length < 2) cur.ejemplos.push(det.slice(0, 90));
-    byTipo.set(tipo, cur);
-  }
-
   if (!summaryList) return;
   summaryList.innerHTML = "";
   if (!rows.length) {
-    summaryList.innerHTML = `<div class="small">No hay datos con esos filtros.</div>`;
+    summaryList.innerHTML = `<div class="summaryEmpty">Sin novedades con esos filtros.</div>`;
     return;
   }
 
-  const persons = Array.from(byPerson.entries()).map(([p, map]) => {
-    let hrs = 0;
-    let cnt = 0;
-    for (const v of map.values()) { hrs += v.hours; cnt += v.count; }
-    return { person: p, map, hrs, cnt };
-  }).sort((a, b) => (b.hrs - a.hrs) || (b.cnt - a.cnt) || a.person.localeCompare(b.person));
-
-  for (const p of persons) {
-    const lines = Array.from(p.map.entries()).map(([tipo, v]) => {
-      const h = Math.round(v.hours * 100) / 100;
-      const ex = v.ejemplos.length ? ` · Ej: ${v.ejemplos.join(" / ")}` : "";
-      return `<li><b>${escapeHtml(tipo)}</b>: ${v.count} registro(s) · ${h} h${ex}</li>`;
-    }).join("");
-
-    const card = document.createElement("div");
-    card.className = "item";
-    card.innerHTML = `
-      <div class="itemTop">
-        <div class="blockTitle">${escapeHtml(p.person)}</div>
-        <span class="badge">${Math.round(p.hrs * 100) / 100} h · ${p.cnt} regs</span>
-      </div>
-      <div class="block"><div class="small">Detalle por tipo</div><ul class="blockList">${lines}</ul></div>`;
-    const detail = document.createElement("div");
-    detail.className = "block";
-    const personRows = rows.filter((r) => (String(r.persona || "(Sin persona)").trim() || "(Sin persona)") === p.person);
-    detail.innerHTML = `<div class="small">Novedades</div>` + personRows.map((r) => `
-      <div class="miniRow">
-        <span>${escapeHtml(r.mes || "")} - ${escapeHtml(r.tipo || "")} - ${escapeHtml(r.documento || "")}</span>
-        <b>${escapeHtml(r.estado || "")}</b>
-      </div>
-      ${r.detalle ? `<div class="small">${escapeHtml(r.detalle)}</div>` : ""}
-      ${currentUserRole === "admin" ? `
-        <div class="rowActions">
-          <button class="btn tiny" data-edit-novedad="${escapeHtml(r.path)}">Modificar</button>
-          <button class="btn tiny ghost" data-delete-novedad="${escapeHtml(r.path)}">Eliminar</button>
-        </div>` : ""}
-    `).join("");
-    card.appendChild(detail);
-    summaryList.appendChild(card);
+  // Agrupar por categoría (tipo) → una columna por categoría
+  const byTipo = new Map();
+  for (const r of rows) {
+    const key = String(r.rawTipo || "").trim() || (r.tipo || "otro");
+    if (!byTipo.has(key)) byTipo.set(key, []);
+    byTipo.get(key).push(r);
   }
 
+  // Orden de columnas: el de TIPO_META primero, luego cualquier extra.
+  const orden = Object.keys(TIPO_META);
+  const claves = Array.from(byTipo.keys()).sort((a, b) => {
+    const ia = orden.indexOf(a); const ib = orden.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const summaryRows = [];
+  const board = document.createElement("div");
+  board.className = "catBoard";
+
+  for (const clave of claves) {
+    const list = byTipo.get(clave);
+    const meta = TIPO_META[clave] || { label: list[0]?.tipo || "Otro", icon: "•", cls: "tOtro" };
+    const horas = list.reduce((a, r) => a + toNumber(r.horas), 0);
+
+    const cardsHtml = list
+      .slice()
+      .sort((a, b) => String(b.creadoEn || "").localeCompare(String(a.creadoEn || "")))
+      .map((r) => {
+        const idx = summaryRows.push(r) - 1;
+        const h = toNumber(r.horas);
+        const esNoRem = String(r.rawTipo || "") === "no_remunerada";
+        const tieneCarta = esNoRem || String(r.rawTipo || "") === "cambio_horario";
+
+        const acciones = [];
+        if (r.soporteUrl) acciones.push(`<button class="btn tiny" data-soporte="${idx}">📎 Soporte</button>`);
+        if (tieneCarta)   acciones.push(`<button class="btn tiny" data-autorizacion="${idx}">📄 Autorización</button>`);
+        if (currentUserRole === "admin") {
+          acciones.push(`<button class="btn tiny ghost" data-edit-novedad="${escapeHtml(r.path)}">Modificar</button>`);
+          acciones.push(`<button class="btn tiny ghost danger" data-delete-novedad="${escapeHtml(r.path)}">Eliminar</button>`);
+        }
+
+        return `
+          <div class="catCard">
+            <div class="catCardTop">
+              <div class="catPersona">
+                <div class="avatar sm">${escapeHtml(initials(r.persona))}</div>
+                <div class="catPersonaName">${escapeHtml(r.persona || "Sin persona")}</div>
+              </div>
+              <span class="badge ${summaryEstadoClass(r.estado)}">${escapeHtml(r.estado || "—")}</span>
+            </div>
+            <div class="novMeta">
+              ${periodoNovedad(r) ? `<span>🗓️ ${escapeHtml(periodoNovedad(r))}</span>` : ""}
+              ${h ? `<span>⏱️ ${Math.round(h * 100) / 100} h</span>` : ""}
+              ${r.documento ? `<span>🆔 ${escapeHtml(r.documento)}</span>` : ""}
+            </div>
+            ${r.detalle ? `<div class="novDetalle">${escapeHtml(r.detalle)}</div>` : ""}
+            ${acciones.length ? `<div class="novActions">${acciones.join("")}</div>` : ""}
+          </div>`;
+      }).join("");
+
+    const column = document.createElement("div");
+    column.className = "catColumn";
+    column.innerHTML = `
+      <div class="catColHead ${meta.cls}">
+        <span class="catColIcon">${meta.icon}</span>
+        <span class="catColTitle">${escapeHtml(meta.label)}</span>
+        <span class="catColCount">${list.length}${horas ? ` · ${Math.round(horas * 100) / 100} h` : ""}</span>
+      </div>
+      <div class="catColBody">${cardsHtml}</div>`;
+    board.appendChild(column);
+  }
+
+  summaryList.appendChild(board);
+
+  $$("[data-soporte]", summaryList).forEach((btn) => {
+    btn.addEventListener("click", () => verSoporte(summaryRows[Number(btn.dataset.soporte)]));
+  });
+  $$("[data-autorizacion]", summaryList).forEach((btn) => {
+    btn.addEventListener("click", () => verAutorizacion(summaryRows[Number(btn.dataset.autorizacion)]));
+  });
   $$("[data-edit-novedad]", summaryList).forEach((btn) => {
     btn.addEventListener("click", () => editNovedad(btn.dataset.editNovedad, rows));
   });
   $$("[data-delete-novedad]", summaryList).forEach((btn) => {
     btn.addEventListener("click", () => removeNovedad(btn.dataset.deleteNovedad));
   });
+}
+
+/* ===== Modal genérico (soportes / autorización) ===== */
+const modalOverlay = $("#modalOverlay");
+const modalTitle = $("#modalTitle");
+const modalBody = $("#modalBody");
+const modalOpenLink = $("#modalOpenLink");
+const modalPrint = $("#modalPrint");
+
+function openModal(title, html, { link = "", printable = false } = {}) {
+  if (!modalOverlay) return;
+  if (modalTitle) modalTitle.textContent = title;
+  if (modalBody) modalBody.innerHTML = html;
+  if (modalOpenLink) {
+    modalOpenLink.classList.toggle("hidden", !link);
+    if (link) modalOpenLink.href = link;
+  }
+  if (modalPrint) modalPrint.classList.toggle("hidden", !printable);
+  modalOverlay.classList.remove("hidden");
+}
+
+function closeModal() {
+  modalOverlay?.classList.add("hidden");
+  if (modalBody) modalBody.innerHTML = "";
+}
+
+$("#modalClose")?.addEventListener("click", closeModal);
+modalOverlay?.addEventListener("click", (e) => { if (e.target === modalOverlay) closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+modalPrint?.addEventListener("click", () => {
+  const win = window.open("", "_blank", "width=800,height=900");
+  if (!win) return;
+  win.document.write(`<html><head><title>Autorización</title><style>body{font-family:Arial,sans-serif;padding:32px;line-height:1.6;color:#111}</style></head><body>${modalBody.innerHTML}</body></html>`);
+  win.document.close();
+  win.focus();
+  win.print();
+});
+
+function verSoporte(r) {
+  if (!r?.soporteUrl) return;
+  const url = r.soporteUrl;
+  const tipo = String(r.soporteTipo || "");
+  const nombre = r.soporteNombre || "Soporte";
+  let body;
+  if (/^image\//.test(tipo) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url)) {
+    body = `<img src="${escapeHtml(url)}" alt="${escapeHtml(nombre)}" class="modalImg"/>`;
+  } else if (/pdf/i.test(tipo) || /\.pdf(\?|$)/i.test(url)) {
+    body = `<iframe src="${escapeHtml(url)}" class="modalFrame" title="${escapeHtml(nombre)}"></iframe>`;
+  } else {
+    body = `<p class="small">No se puede previsualizar este archivo (${escapeHtml(tipo || "tipo desconocido")}).</p>`;
+  }
+  openModal(`Soporte · ${nombre}`, body, { link: url });
+}
+
+function verAutorizacion(r) {
+  if (String(r.rawTipo || "") === "cambio_horario") {
+    const htmlCH = buildCambioHorarioText({
+      nombreCompleto: r.persona || r.nombre || "",
+      tipoDocumento:  r.tipoDocumento || "CC",
+      numeroDocumento: r.numeroDocumento || r.documento || "",
+      cargo:          r.cargo || "",
+      fechaAfectada:  r.fechaAusencia || r.fechaInicio || "",
+      motivoBreve:    r.motivoBreve || r.detalle || "",
+      propuesta:      r.propuesta || ""
+    });
+    openModal("Autorización de cambio de horario", `<div class="authDoc">${htmlCH}</div>`, { printable: true });
+    return;
+  }
+  const html = buildAutorizacionText({
+    nombreCompleto: r.persona || r.nombre || "",
+    tipoDocumento:  r.tipoDocumento || "CC",
+    numeroDocumento: r.numeroDocumento || r.documento || "",
+    cargo:          r.cargo || "",
+    numeroDias:     r.numeroDias || "",
+    fechaAusencia:  r.fechaAusencia || "",
+    motivoBreve:    r.motivoBreve || r.detalle || ""
+  });
+  openModal("Autorización de descuento", `<div class="authDoc">${html}</div>`, { printable: true });
 }
 
 async function editNovedad(path, rows) {
@@ -653,6 +799,46 @@ const SOL_ESTADOS = {
   registrado: "Registrado"
 };
 
+// Solicitudes cargadas en pantalla, indexadas por su path de Firestore.
+// Sirve para conocer el correo destino al cambiar el estado.
+let solicitudesPorPath = {};
+
+// Notifica por correo (Apps Script) el cambio de estado de una solicitud.
+// La URL del Web App se configura en config.json → notificaciones.appsScriptUrl.
+// Es best-effort: nunca bloquea ni rompe el flujo si falla.
+async function notificarCambioEstado(row, estado) {
+  const url = CONFIG?.notificaciones?.appsScriptUrl || "";
+  if (!url || !row) return;
+  const to = normEmail(row.solicitanteEmail || row.creadoPorEmail || row.email || row.correo || "");
+  if (!to) return;
+
+  const payload = {
+    to,
+    persona: row.persona || "",
+    documento: row.documento || "",
+    tipo: row.tipo || row.rawTipo || "",
+    estado,
+    estadoLabel: SOL_ESTADOS[estado] || estado,
+    detalle: row.detalle || "",
+    revisadoPor: currentUserEmail || "",
+    soporteUrl: row.soporteUrl || "",
+    fecha: new Date().toISOString()
+  };
+
+  try {
+    // text/plain evita el preflight CORS; no-cors permite el envío aunque
+    // Apps Script no devuelva cabeceras CORS (respuesta no legible, no importa).
+    await fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    console.warn("No se pudo enviar el correo de notificación:", err.message);
+  }
+}
+
 function fmtDateTime(value) {
   const d = new Date(value);
   if (!value || Number.isNaN(d.getTime())) return "";
@@ -700,45 +886,95 @@ function renderSolicitudes(rows) {
   if (!sol.list) return;
   sol.list.innerHTML = "";
   if (!rows.length) {
-    sol.list.innerHTML = `<div class="emptySmall">No hay solicitudes con esos filtros.</div>`;
+    sol.list.innerHTML = `<div class="summaryEmpty">No hay solicitudes con esos filtros.</div>`;
     return;
   }
 
-  for (const row of rows) {
-    const estado = row.estado || "pendiente";
-    const adminActions = currentUserRole === "admin" ? `
-      <label class="inlineSelect">
-        <span>Estado</span>
-        <select data-solicitud-estado="${escapeHtml(row.path)}">
-          ${Object.entries(SOL_ESTADOS).filter(([key]) => key !== "registrado").map(([key, label]) =>
-            `<option value="${key}" ${estado === key ? "selected" : ""}>${label}</option>`
-          ).join("")}
-        </select>
-      </label>` : "";
+  // Agrupar por categoría (tipo) → una columna por categoría, igual que el resumen.
+  const byTipo = new Map();
+  for (const r of rows) {
+    const key = String(r.rawTipo || "").trim() || (r.tipo || "otro");
+    if (!byTipo.has(key)) byTipo.set(key, []);
+    byTipo.get(key).push(r);
+  }
+  const orden = Object.keys(TIPO_META);
+  const claves = Array.from(byTipo.keys()).sort((a, b) => {
+    const ia = orden.indexOf(a); const ib = orden.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
 
-    const card = document.createElement("div");
-    card.className = "item solicitudItem";
-    card.innerHTML = `
-      <div class="itemTop">
-        <div>
-          <div class="blockTitle">${escapeHtml(row.persona || "Sin nombre")}</div>
-          <div class="solMeta">${escapeHtml(row.solicitanteEmail || row.creadoPorEmail || "")}</div>
-        </div>
-        <span class="badge ${solicitudEstadoClass(estado)}">${escapeHtml(SOL_ESTADOS[estado] || estado)}</span>
+  const solViewRows = [];
+  const board = document.createElement("div");
+  board.className = "catBoard";
+
+  for (const clave of claves) {
+    const list = byTipo.get(clave);
+    const meta = TIPO_META[clave] || { label: list[0]?.tipo || "Otro", icon: "•", cls: "tOtro" };
+
+    const cardsHtml = list
+      .slice()
+      .sort((a, b) => String(b.creadoEn || "").localeCompare(String(a.creadoEn || "")))
+      .map((row) => {
+        const estado = row.estado || "pendiente";
+        const idx = solViewRows.push(row) - 1;
+        const esNoRem = String(row.rawTipo || "") === "no_remunerada";
+        const tieneCarta = esNoRem || String(row.rawTipo || "") === "cambio_horario";
+
+        const acciones = [];
+        if (row.soporteUrl) acciones.push(`<button class="btn tiny" data-sol-soporte="${idx}">📎 Soporte</button>`);
+        if (tieneCarta)     acciones.push(`<button class="btn tiny" data-sol-autorizacion="${idx}">📄 Autorización</button>`);
+
+        const adminSelect = currentUserRole === "admin" ? `
+          <label class="estadoSelect">
+            <span>Estado</span>
+            <select data-solicitud-estado="${escapeHtml(row.path)}">
+              ${Object.entries(SOL_ESTADOS).filter(([key]) => key !== "registrado").map(([key, label]) =>
+                `<option value="${key}" ${estado === key ? "selected" : ""}>${label}</option>`
+              ).join("")}
+            </select>
+          </label>` : "";
+
+        return `
+          <div class="catCard">
+            <div class="catCardTop">
+              <div class="catPersona">
+                <div class="avatar sm">${escapeHtml(initials(row.persona))}</div>
+                <div class="catPersonaName">${escapeHtml(row.persona || "Sin persona")}</div>
+              </div>
+              <span class="badge ${summaryEstadoClass(estado)}">${escapeHtml(SOL_ESTADOS[estado] || estado)}</span>
+            </div>
+            <div class="novMeta">
+              ${periodoNovedad(row) ? `<span>🗓️ ${escapeHtml(periodoNovedad(row))}</span>` : ""}
+              ${row.documento ? `<span>🆔 ${escapeHtml(row.documento)}</span>` : ""}
+              <span>📨 ${escapeHtml(fmtDateTime(row.creadoEn) || "—")}</span>
+              ${row.revisadoPor ? `<span>👤 ${escapeHtml(row.revisadoPor)}</span>` : ""}
+            </div>
+            ${row.solicitanteEmail || row.creadoPorEmail ? `<div class="solEmail">${escapeHtml(row.solicitanteEmail || row.creadoPorEmail)}</div>` : ""}
+            ${row.detalle ? `<div class="novDetalle">${escapeHtml(row.detalle)}</div>` : ""}
+            ${acciones.length || adminSelect ? `<div class="catCardActions">${acciones.join("")}${adminSelect}</div>` : ""}
+          </div>`;
+      }).join("");
+
+    const column = document.createElement("div");
+    column.className = "catColumn";
+    column.innerHTML = `
+      <div class="catColHead ${meta.cls}">
+        <span class="catColIcon">${meta.icon}</span>
+        <span class="catColTitle">${escapeHtml(meta.label)}</span>
+        <span class="catColCount">${list.length}</span>
       </div>
-      <div class="solGrid">
-        <div><span>Tipo</span><b>${escapeHtml(row.tipo || row.rawTipo || "")}</b></div>
-        <div><span>Documento</span><b>${escapeHtml(row.documento || "")}</b></div>
-        <div><span>Fecha solicitud</span><b>${escapeHtml(fmtDateTime(row.creadoEn) || "—")}</b></div>
-        <div><span>Última actualización</span><b>${escapeHtml(fmtDateTime(row.actualizadoEn) || fmtDateTime(row.creadoEn) || "—")}</b></div>
-        <div><span>Revisado por</span><b>${escapeHtml(row.revisadoPor || "—")}</b></div>
-      </div>
-      ${row.detalle ? `<div class="block"><div class="small">${escapeHtml(row.detalle)}</div></div>` : ""}
-      ${row.soporteUrl ? `<div class="solActions"><a class="btn tiny" href="${escapeHtml(row.soporteUrl)}" target="_blank" rel="noreferrer">Ver soporte</a>${adminActions}</div>` : `<div class="solActions">${adminActions}</div>`}
-    `;
-    sol.list.appendChild(card);
+      <div class="catColBody">${cardsHtml}</div>`;
+    board.appendChild(column);
   }
 
+  sol.list.appendChild(board);
+
+  $$("[data-sol-soporte]", sol.list).forEach((btn) => {
+    btn.addEventListener("click", () => verSoporte(solViewRows[Number(btn.dataset.solSoporte)]));
+  });
+  $$("[data-sol-autorizacion]", sol.list).forEach((btn) => {
+    btn.addEventListener("click", () => verAutorizacion(solViewRows[Number(btn.dataset.solAutorizacion)]));
+  });
   $$("[data-solicitud-estado]", sol.list).forEach((select) => {
     select.addEventListener("change", () => changeSolicitudEstado(select));
   });
@@ -760,6 +996,8 @@ async function loadSolicitudes() {
     toast("Cargando solicitudes...");
     await getProjectToken("admin");
     const rows = await listSolicitudesRevision(filters);
+    solicitudesPorPath = {};
+    rows.forEach((r) => { if (r.path) solicitudesPorPath[r.path] = r; });
     renderSolicitudes(rows);
     toast("Solicitudes listas");
   } catch (err) {
@@ -772,9 +1010,12 @@ async function changeSolicitudEstado(select) {
   const path = select.dataset.solicitudEstado;
   const estado = select.value;
   select.disabled = true;
+  const row = solicitudesPorPath[path];
   try {
     await updateSolicitudEstado(path, estado, currentUserEmail);
     toast("Estado actualizado");
+    // Notificar al solicitante por correo (best-effort, no bloquea la recarga).
+    notificarCambioEstado(row, estado);
     await loadSolicitudes();
   } catch (err) {
     toast("Error actualizando: " + err.message);
@@ -1077,33 +1318,30 @@ function showRIPSelectionDetail({ title, subtitle, clases }) {
   if (!detail) return;
 
   const fueraCount = clases.filter((c) => c.fueraJornada === "SI").length;
-  const selectedCount = clases.filter((it) => ripSelectedIds.has(ripItemId(it))).length;
-  const selectedRows = selectedRIPRows();
-  const selectedGroups = calculateRIPBonuses(selectedRows);
-  const selectedSummary = selectedGroups.length ? formatRipBonusSummary(selectedGroups) : "Sin seleccionadas";
   const visibleTransportGroups = transportEligibleGroups(clases);
-  const selectedTransportLines = selectedGroups
-    .flatMap((group) => (group.transporteDias || []).map((d) => `${group.docente} · ${d.fechaStr} · ${d.motivo} · ${money(d.valor)}`));
 
   detail.innerHTML = `
     <div class="ripDayHead">
       <div>
         <strong>${escapeHtml(title)}</strong>
-        <span class="ripDayCount">${clases.length} clase(s) · ${selectedCount} seleccionada(s)</span>
-        <div class="small">${escapeHtml(subtitle)} · ${escapeHtml(selectedSummary)}</div>
+        <span class="ripDayCount">${clases.length} clase(s) · <span id="ripSelCount">0</span> seleccionada(s)</span>
+        <div class="small">${escapeHtml(subtitle)} · <span id="ripSelSummary">Sin seleccionadas</span></div>
       </div>
       <div class="ripDetailActions">
         ${fueraCount ? `<span class="badge danger">${fueraCount} fuera de jornada</span>` : `<span class="badge ok">Todas en jornada</span>`}
         <button class="btn tiny" type="button" id="ripSelectVisible">Seleccionar visibles</button>
         <button class="btn tiny ghost" type="button" id="ripClearSelected">Limpiar</button>
-        <button class="btn tiny primary" type="button" id="ripSendBonuses" ${selectedRows.length ? "" : "disabled"}>Mandar novedad</button>
+        <button class="btn tiny primary" type="button" id="ripSendBonuses" disabled>Mandar novedad</button>
       </div>
     </div>
-    ${clases.map((it) => `
-      <div class="ripDayItem${it.fueraJornada === "SI" ? " fueraItem" : ""}">
+    ${clases.map((it) => {
+      const id = ripItemId(it);
+      const sel = ripSelectedIds.has(id);
+      return `
+      <div class="ripDayItem${it.fueraJornada === "SI" ? " fueraItem" : ""}${sel ? " selected" : ""}" data-rip-row="${escapeHtml(id)}">
         <div class="ripDayItemTop">
           <label class="ripSelectLine">
-            <input type="checkbox" data-rip-select="${escapeHtml(ripItemId(it))}" ${ripSelectedIds.has(ripItemId(it)) ? "checked" : ""}>
+            <input type="checkbox" data-rip-select="${escapeHtml(id)}" ${sel ? "checked" : ""}>
             <span class="ripDayDocente">${escapeHtml(it.docente || "-")}</span>
           </label>
           ${it.fueraJornada === "SI" ? `<span class="badge danger">Fuera jornada</span>` : `<span class="badge ok">En jornada</span>`}
@@ -1117,42 +1355,75 @@ function showRIPSelectionDetail({ title, subtitle, clases }) {
           ${it.clasificacion ? `<span>${escapeHtml(it.clasificacion)}</span>` : ""}
           ${it.horas ? `<span>${escapeHtml(String(it.horas))} h</span>` : ""}
         </div>
-      </div>`).join("")}
+      </div>`; }).join("")}
     ${visibleTransportGroups.length ? `
       <div class="ripTransportSummary mutedTransport">
         <strong>Transporte visible</strong>
         ${visibleTransportGroups.map((line) => `<div>${escapeHtml(line.docente)} · ${escapeHtml(line.fechaStr)} · ${escapeHtml(line.motivo)} · ${money(line.valor)}</div>`).join("")}
       </div>` : ""}
-    ${selectedTransportLines.length ? `
+    <div id="ripTransportSelected"></div>
+  `;
+  detail.classList.remove("hidden");
+  wireRIPSelectionDetail(clases);
+  updateRIPSelectionState(clases);
+}
+
+// Actualiza SOLO las partes dinámicas (contador, resumen, botón, transporte y
+// el resaltado de filas) sin reconstruir todo el panel. Evita el parpadeo.
+function updateRIPSelectionState(clases) {
+  const detail = $("#ripDayDetail");
+  if (!detail) return;
+
+  const selectedCount = clases.filter((it) => ripSelectedIds.has(ripItemId(it))).length;
+  const selectedRows = selectedRIPRows();
+  const selectedGroups = calculateRIPBonuses(selectedRows);
+  const selectedSummary = selectedGroups.length ? formatRipBonusSummary(selectedGroups) : "Sin seleccionadas";
+  const selectedTransportLines = selectedGroups
+    .flatMap((group) => (group.transporteDias || []).map((d) => `${group.docente} · ${d.fechaStr} · ${d.motivo} · ${money(d.valor)}`));
+
+  const countEl = $("#ripSelCount", detail);
+  if (countEl) countEl.textContent = String(selectedCount);
+  const summaryEl = $("#ripSelSummary", detail);
+  if (summaryEl) summaryEl.textContent = selectedSummary;
+  const sendBtn = $("#ripSendBonuses", detail);
+  if (sendBtn) sendBtn.disabled = !selectedRows.length;
+
+  const transportZone = $("#ripTransportSelected", detail);
+  if (transportZone) {
+    transportZone.innerHTML = selectedTransportLines.length ? `
       <div class="ripTransportSummary">
         <strong>Transporte seleccionado</strong>
         ${selectedTransportLines.map((line) => `<div>${escapeHtml(line)}</div>`).join("")}
-      </div>` : ""}
-  `;
-  detail.classList.remove("hidden");
-  wireRIPSelectionDetail(clases, title, subtitle);
+      </div>` : "";
+  }
 }
 
-function wireRIPSelectionDetail(clases, title, subtitle) {
+function wireRIPSelectionDetail(clases) {
   const detail = $("#ripDayDetail");
   if (!detail) return;
 
   $$('[data-rip-select]', detail).forEach((input) => {
     input.addEventListener("change", () => {
-      if (input.checked) ripSelectedIds.add(input.dataset.ripSelect);
-      else ripSelectedIds.delete(input.dataset.ripSelect);
-      showRIPSelectionDetail({ title, subtitle, clases });
+      const id = input.dataset.ripSelect;
+      if (input.checked) ripSelectedIds.add(id);
+      else ripSelectedIds.delete(id);
+      detail.querySelector(`.ripDayItem[data-rip-row="${CSS.escape(id)}"]`)?.classList.toggle("selected", input.checked);
+      updateRIPSelectionState(clases);
     });
   });
 
   $("#ripSelectVisible")?.addEventListener("click", () => {
     clases.forEach((it) => ripSelectedIds.add(ripItemId(it)));
-    showRIPSelectionDetail({ title, subtitle, clases });
+    $$('[data-rip-select]', detail).forEach((input) => { input.checked = true; });
+    $$('.ripDayItem', detail).forEach((row) => row.classList.add("selected"));
+    updateRIPSelectionState(clases);
   });
 
   $("#ripClearSelected")?.addEventListener("click", () => {
     ripSelectedIds.clear();
-    showRIPSelectionDetail({ title, subtitle, clases });
+    $$('[data-rip-select]', detail).forEach((input) => { input.checked = false; });
+    $$('.ripDayItem', detail).forEach((row) => row.classList.remove("selected"));
+    updateRIPSelectionState(clases);
   });
 
   $("#ripSendBonuses")?.addEventListener("click", () => sendSelectedRIPBonuses());
@@ -1675,6 +1946,7 @@ function defaultNominaEmpleado(emp) {
     nombre: emp.nombre || emp.alias || emp.id || "Sin nombre",
     documento: String(emp.documento || emp.doc || emp.id || emp.nombre || ""),
     salario: toNumber(emp.salarioBasico || emp.salario || emp.sueldo || 0),
+    fechaIngreso: emp.fechaIngreso || emp.fecha_ingreso || "",
     riesgo: emp.riesgoArl || emp.riesgo || "I",
     estado: emp.estado || "ACTIVO"
   };
@@ -1688,19 +1960,36 @@ function mapNovedadToNomina(row) {
   else if (blob.includes("vacacion")) tipo = "Vacaciones";
   else if (blob.includes("hora") || blob.includes("festivo") || blob.includes("recargo")) tipo = "Horas extras / Festivos";
   else if (blob.includes("transporte") || blob.includes("rendimiento") || blob.includes("bonific")) tipo = "Adicionales no Salariales";
+  else if (blob.includes("retencion") || blob.includes("retención")) tipo = "Retencion en la fuente";
   else if (blob.includes("prestamo") || blob.includes("anticipo") || blob.includes("descuento")) tipo = "Descuento prestamos / anticipos";
   else if (blob.includes("prima")) tipo = "Prima";
   else if (blob.includes("cesantia")) tipo = "Intereses cesantias";
   else if (blob.includes("liquidacion")) tipo = "Liquidacion";
 
+  // Días: usa el valor explícito; si no, los deriva del rango de fechas
+  // (incapacidad/licencia/vacaciones) o del número de días (no remunerada).
+  let dias = toNumber(row.dias || row.tiempo || row.dias_novedad || row.numeroDias || 0);
+  if (!dias && ["Incapacidad", "Licencia No remunerada", "Vacaciones"].includes(tipo)) {
+    dias = diasEntreFechas(row.fechaInicio, row.fechaFin || row.fechaAusencia);
+  }
+
   return {
     documento: String(row.documento || row.doc || row.empleadoId || row.persona || ""),
     persona: row.persona || row.nombre || "",
     tipo,
-    dias: toNumber(row.dias || row.tiempo || row.dias_novedad || 0),
+    dias,
     valor: toNumber(row.valor || row.monto || row.total || row.valor_total || 0),
     afectaDias: ["Incapacidad", "Licencia No remunerada"].includes(tipo)
   };
+}
+
+// Días entre dos fechas (inclusivo). Para derivar días de incapacidad/ausencia.
+function diasEntreFechas(ini, fin) {
+  if (!ini) return 0;
+  const a = new Date(ini);
+  const b = new Date(fin || ini);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000) + 1);
 }
 
 function ensureNominaCalcState() {
@@ -1708,8 +1997,8 @@ function ensureNominaCalcState() {
   nominaCalcState = {
     parametros: {
       periodo: todayMonth(),
-      salarioMinimo: 1423500,
-      auxilioTransporte: 200000,
+      salarioMinimo: 1750905,      // SMMLV 2026 (Ingreso personas!D3)
+      auxilioTransporte: 249095,   // Aux. transporte 2026 (Ingreso personas!D4)
       diasMes: 30
     },
     empleados: (CONFIG?.empleados || []).filter((emp) => emp.elegibleNovedades !== false).map(defaultNominaEmpleado),
@@ -1723,6 +2012,22 @@ function renderNominaCalculator() {
   if (!host) return;
   const state = ensureNominaCalcState();
   const calculo = calcularNominaCompleta(state.empleados, state.novedades, state.parametros);
+
+  // Prestaciones sociales por persona (según fecha de ingreso y días trabajados)
+  const prestaciones = state.empleados.map((emp) => {
+    const diasAfectados = state.novedades
+      .filter((n) => n.documento === emp.documento && n.afectaDias)
+      .reduce((sum, n) => sum + toNumber(n.dias), 0);
+    return { emp, p: calcularPrestaciones(emp, state.parametros, diasAfectados) };
+  });
+  const totPrest = prestaciones.reduce((a, x) => ({
+    aux:   a.aux   + x.p.auxTransporte,
+    prima: a.prima + x.p.prima,
+    ces:   a.ces   + x.p.cesantias,
+    int:   a.int   + x.p.interesesCesantias,
+    vac:   a.vac   + x.p.vacaciones,
+    total: a.total + x.p.totalPrestaciones
+  }), { aux: 0, prima: 0, ces: 0, int: 0, vac: 0, total: 0 });
 
   host.innerHTML = `
     <div class="cardHead">
@@ -1748,16 +2053,22 @@ function renderNominaCalculator() {
         <input id="nomCalcDias" type="number" min="1" max="31" value="${state.parametros.diasMes}" />
       </label>
       <div class="wide rowActions">
+        <button id="btnNominaGuardarMes" class="btn primary" type="button">💾 Guardar mes</button>
         <button id="btnNominaCargarNovedades" class="btn" type="button">Traer novedades del mes</button>
+        <button id="btnNominaAcumulado" class="btn" type="button">📊 Acumulado del año</button>
         <button id="btnNominaAgregarEmpleado" class="btn ghost" type="button">Agregar persona</button>
         <button id="btnNominaAgregarNovedad" class="btn ghost" type="button">Agregar novedad</button>
+        <span id="nominaStatus" class="small status"></span>
       </div>
     </div>
+
+    <div id="nominaAcumulado"></div>
 
     <div class="summaryBar">
       <div class="kpi"><div class="kpiLabel">Devengado</div><div class="kpiValue">${money(calculo.resumen.totalDevengado)}</div></div>
       <div class="kpi"><div class="kpiLabel">Neto a pagar</div><div class="kpiValue">${money(calculo.resumen.totalNeto)}</div></div>
       <div class="kpi"><div class="kpiLabel">Planilla social</div><div class="kpiValue">${money(calculo.resumen.totalPlanilla)}</div></div>
+      <div class="kpi"><div class="kpiLabel">Prestaciones mes</div><div class="kpiValue">${money(totPrest.total)}</div></div>
       <div class="kpi"><div class="kpiLabel">Costo empresa</div><div class="kpiValue">${money(calculo.resumen.costoEmpresa)}</div></div>
     </div>
 
@@ -1766,12 +2077,13 @@ function renderNominaCalculator() {
         <div class="panelHead"><div class="panelTitle">Equipo</div></div>
         <div class="tableScroll compactTable">
           <table>
-            <thead><tr><th>Nombre</th><th>Documento</th><th>Salario</th><th>Riesgo</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Documento</th><th>Salario</th><th>Ingreso</th><th>Riesgo</th><th>Estado</th><th></th></tr></thead>
             <tbody>${state.empleados.map((emp, index) => `
               <tr>
                 <td><input data-nom-empleado="${index}" data-field="nombre" value="${escapeHtml(emp.nombre)}" /></td>
                 <td><input data-nom-empleado="${index}" data-field="documento" value="${escapeHtml(emp.documento)}" /></td>
                 <td><input data-nom-empleado="${index}" data-field="salario" type="number" min="0" step="1000" value="${emp.salario}" /></td>
+                <td><input data-nom-empleado="${index}" data-field="fechaIngreso" type="date" value="${escapeHtml(emp.fechaIngreso || "")}" /></td>
                 <td><select data-nom-empleado="${index}" data-field="riesgo">${Object.keys(ARL_RATES).map((r) => `<option value="${r}" ${emp.riesgo === r ? "selected" : ""}>${r}</option>`).join("")}</select></td>
                 <td><select data-nom-empleado="${index}" data-field="estado">${["ACTIVO", "INACTIVO", "RETIRADO"].map((e) => `<option value="${e}" ${emp.estado === e ? "selected" : ""}>${e}</option>`).join("")}</select></td>
                 <td><button class="btn tiny ghost" data-nom-remove-empleado="${index}" type="button">Quitar</button></td>
@@ -1818,6 +2130,43 @@ function renderNominaCalculator() {
         </table>
       </div>
     </div>
+
+    <div class="panel">
+      <div class="panelHead">
+        <div class="panelTitle">Prestaciones sociales del mes</div>
+        <div class="hint">Provisión por días trabajados (prorrateado por fecha de ingreso). Aux. transporte si salario ≤ 2 SMMLV.</div>
+      </div>
+      <div class="tableScroll compactTable">
+        <table>
+          <thead><tr>
+            <th>Empleado</th><th>Ingreso</th><th>Días trab.</th><th>Antigüedad (días)</th>
+            <th>Aux. transporte</th><th>Prima</th><th>Cesantías</th><th>Int. cesantías</th><th>Vacaciones</th><th>Total</th>
+          </tr></thead>
+          <tbody>${prestaciones.map(({ emp, p }) => `
+            <tr>
+              <td>${escapeHtml(emp.nombre)}</td>
+              <td>${escapeHtml(emp.fechaIngreso || "—")}</td>
+              <td>${p.diasTrabajados}</td>
+              <td>${p.diasAcumulados}</td>
+              <td>${money(p.auxTransporte)}</td>
+              <td>${money(p.prima)}</td>
+              <td>${money(p.cesantias)}</td>
+              <td>${money(p.interesesCesantias)}</td>
+              <td>${money(p.vacaciones)}</td>
+              <td><b>${money(p.totalPrestaciones)}</b></td>
+            </tr>`).join("")}</tbody>
+          <tfoot><tr>
+            <td colspan="4"><b>Totales</b></td>
+            <td><b>${money(totPrest.aux)}</b></td>
+            <td><b>${money(totPrest.prima)}</b></td>
+            <td><b>${money(totPrest.ces)}</b></td>
+            <td><b>${money(totPrest.int)}</b></td>
+            <td><b>${money(totPrest.vac)}</b></td>
+            <td><b>${money(totPrest.total)}</b></td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>
   `;
 
   bindNominaCalculatorEvents(host);
@@ -1825,7 +2174,9 @@ function renderNominaCalculator() {
 
 function bindNominaCalculatorEvents(host) {
   const state = ensureNominaCalcState();
-  $("#nomCalcPeriodo", host)?.addEventListener("input", (e) => { state.parametros.periodo = e.target.value; });
+  $("#nomCalcPeriodo", host)?.addEventListener("change", (e) => { cargarNominaMes(e.target.value); });
+  $("#btnNominaGuardarMes", host)?.addEventListener("click", () => guardarNominaMes());
+  $("#btnNominaAcumulado", host)?.addEventListener("click", () => renderNominaAcumulado());
   $("#nomCalcSalarioMinimo", host)?.addEventListener("input", (e) => { state.parametros.salarioMinimo = toNumber(e.target.value); renderNominaCalculator(); });
   $("#nomCalcAuxilio", host)?.addEventListener("input", (e) => { state.parametros.auxilioTransporte = toNumber(e.target.value); renderNominaCalculator(); });
   $("#nomCalcDias", host)?.addEventListener("input", (e) => { state.parametros.diasMes = toNumber(e.target.value) || 30; renderNominaCalculator(); });
@@ -1874,9 +2225,173 @@ function bindNominaCalculatorEvents(host) {
   });
 }
 
+// Snapshot de prestaciones del estado actual (se guarda con el mes para poder
+// acumular liquidaciones sin recalcular desde los perfiles).
+function nominaSnapshot(state) {
+  return state.empleados.map((emp) => {
+    const diasAfectados = state.novedades
+      .filter((n) => n.documento === emp.documento && n.afectaDias)
+      .reduce((sum, n) => sum + toNumber(n.dias), 0);
+    const p = calcularPrestaciones(emp, state.parametros, diasAfectados);
+    return {
+      documento: String(emp.documento || ""),
+      nombre: emp.nombre || "",
+      salario: toNumber(emp.salario),
+      fechaIngreso: emp.fechaIngreso || "",
+      dias: p.diasTrabajados,
+      auxTransporte: p.auxTransporte,
+      prima: p.prima,
+      cesantias: p.cesantias,
+      interesesCesantias: p.interesesCesantias,
+      vacaciones: p.vacaciones,
+      total: p.totalPrestaciones
+    };
+  });
+}
+
+async function guardarNominaMes() {
+  const state = ensureNominaCalcState();
+  const periodo = state.parametros.periodo;
+  const status = $("#nominaStatus");
+  if (!periodo) { setStatus(status, "Selecciona un periodo (mes y año).", "err"); return; }
+  setStatus(status, "Guardando mes...", "");
+  try {
+    await getProjectToken("admin");
+    await saveNominaMes(periodo, {
+      parametros: state.parametros,
+      empleados: state.empleados,
+      novedades: state.novedades,
+      prestaciones: nominaSnapshot(state),
+      actualizadoPor: currentUserEmail
+    });
+    setStatus(status, `Mes ${periodo} guardado ✓`, "ok");
+  } catch (err) {
+    setStatus(status, "Error guardando: " + err.message, "err");
+  }
+}
+
+async function cargarNominaMes(periodo) {
+  const state = ensureNominaCalcState();
+  const status = $("#nominaStatus");
+  state.parametros.periodo = periodo;
+  setStatus(status, "Cargando mes...", "");
+  try {
+    await getProjectToken("admin");
+    const doc = await getNominaMes(periodo);
+    if (doc) {
+      state.parametros = { ...state.parametros, ...(doc.parametros || {}), periodo };
+      state.empleados = Array.isArray(doc.empleados)
+        ? doc.empleados.map((e) => ({ ...e, salario: toNumber(e.salario) }))
+        : state.empleados;
+      state.novedades = Array.isArray(doc.novedades) ? doc.novedades : [];
+      setStatus(status, `Mes ${periodo} cargado (guardado).`, "ok");
+    } else {
+      // Mes sin guardar: parte de los perfiles del equipo, novedades vacías.
+      state.empleados = (CONFIG?.empleados || [])
+        .filter((emp) => emp.elegibleNovedades !== false)
+        .map(defaultNominaEmpleado);
+      state.novedades = [];
+      setStatus(status, `Mes ${periodo} nuevo (sin guardar aún).`, "");
+    }
+    renderNominaCalculator();
+  } catch (err) {
+    setStatus(status, "Error cargando mes: " + err.message, "err");
+    renderNominaCalculator();
+  }
+}
+
+async function renderNominaAcumulado() {
+  const host = $("#nominaAcumulado");
+  if (!host) return;
+  const state = ensureNominaCalcState();
+  const year = String(state.parametros.periodo || "").slice(0, 4);
+  host.innerHTML = `<div class="panel"><div class="small">Cargando acumulado ${escapeHtml(year)}...</div></div>`;
+  try {
+    await getProjectToken("admin");
+    const meses = await listNominaMeses();
+    const delAno = meses
+      .filter((m) => String(m.periodo || m.id || "").startsWith(year))
+      .sort((a, b) => String(a.periodo || a.id).localeCompare(String(b.periodo || b.id)));
+
+    if (!delAno.length) {
+      host.innerHTML = `<div class="panel"><div class="panelHead"><div class="panelTitle">Acumulado ${escapeHtml(year)}</div></div><div class="summaryEmpty">No hay meses guardados de ${escapeHtml(year)}. Guarda al menos un mes con "💾 Guardar mes".</div></div>`;
+      return;
+    }
+
+    const byDoc = new Map();
+    for (const m of delAno) {
+      const periodo = String(m.periodo || m.id || "");
+      const sem = Number(periodo.slice(5, 7)) <= 6 ? 1 : 2;
+      const snap = Array.isArray(m.prestaciones) ? m.prestaciones : [];
+      for (const r of snap) {
+        const key = String(r.documento || r.nombre || "");
+        if (!byDoc.has(key)) byDoc.set(key, { nombre: r.nombre || key, doc: r.documento || "", primaS1: 0, primaS2: 0, ces: 0, int: 0, vac: 0, dias: 0, meses: 0 });
+        const o = byDoc.get(key);
+        o.nombre = r.nombre || o.nombre;
+        if (sem === 1) o.primaS1 += num(r.prima); else o.primaS2 += num(r.prima);
+        o.ces += num(r.cesantias);
+        o.int += num(r.interesesCesantias);
+        o.vac += num(r.vacaciones);
+        o.dias += num(r.dias);
+        o.meses += 1;
+      }
+    }
+
+    const filas = Array.from(byDoc.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+    const tot = filas.reduce((a, r) => ({
+      primaS1: a.primaS1 + r.primaS1, primaS2: a.primaS2 + r.primaS2,
+      ces: a.ces + r.ces, int: a.int + r.int, vac: a.vac + r.vac
+    }), { primaS1: 0, primaS2: 0, ces: 0, int: 0, vac: 0 });
+
+    const mesesGuardados = delAno.map((m) => String(m.periodo || m.id).slice(0, 7)).join(", ");
+
+    host.innerHTML = `
+      <div class="panel">
+        <div class="panelHead">
+          <div class="panelTitle">Acumulado y liquidaciones ${escapeHtml(year)}</div>
+          <div class="hint">Suma de los meses guardados. Prima por semestre (pago jun/dic). Cesantías, intereses y vacaciones acumulados del año.</div>
+        </div>
+        <div class="small" style="padding:0 4px 10px">Meses guardados: ${escapeHtml(mesesGuardados)}</div>
+        <div class="tableScroll compactTable">
+          <table>
+            <thead><tr>
+              <th>Empleado</th><th>Meses</th><th>Días acum.</th>
+              <th>Prima 1er sem</th><th>Prima 2do sem</th>
+              <th>Cesantías año</th><th>Int. cesantías</th><th>Vacaciones acum.</th>
+            </tr></thead>
+            <tbody>${filas.map((r) => `
+              <tr>
+                <td>${escapeHtml(r.nombre)}</td>
+                <td>${r.meses}</td>
+                <td>${Math.round(r.dias)}</td>
+                <td>${money(r.primaS1)}</td>
+                <td>${money(r.primaS2)}</td>
+                <td><b>${money(r.ces)}</b></td>
+                <td>${money(r.int)}</td>
+                <td>${money(r.vac)}</td>
+              </tr>`).join("")}</tbody>
+            <tfoot><tr>
+              <td colspan="3"><b>Totales</b></td>
+              <td><b>${money(tot.primaS1)}</b></td>
+              <td><b>${money(tot.primaS2)}</b></td>
+              <td><b>${money(tot.ces)}</b></td>
+              <td><b>${money(tot.int)}</b></td>
+              <td><b>${money(tot.vac)}</b></td>
+            </tr></tfoot>
+          </table>
+        </div>
+      </div>`;
+  } catch (err) {
+    host.innerHTML = `<div class="panel"><div class="small errText">Error cargando acumulado: ${escapeHtml(err.message)}</div></div>`;
+  }
+}
+
 function loadNomina() {
-  ensureNominaCalcState();
-  renderNominaCalculator();
+  const fresh = !nominaCalcState;
+  const state = ensureNominaCalcState();
+  // La primera vez carga el mes guardado (si existe); después conserva lo editado.
+  if (fresh) cargarNominaMes(state.parametros.periodo);
+  else renderNominaCalculator();
 }
 
 /* =========================

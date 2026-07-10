@@ -166,6 +166,18 @@ export function renderEquipo(container) {
             <input id="empSalarioBasico" type="number" min="0" step="1000" placeholder="1750905" autocomplete="off"/>
           </label>
 
+          <label>
+            <span class="fieldLabel">Fecha de ingreso <small>(para prestaciones)</small></span>
+            <input id="empFechaIngreso" type="date" autocomplete="off"/>
+          </label>
+
+          <label>
+            <span class="fieldLabel">Horas por semana
+              <button type="button" id="btnHorasDesdeJornada" class="btn ghost small" title="Calcular desde la jornada base">↻ jornada</button>
+            </span>
+            <input id="empHorasSemanales" type="number" min="0" step="0.5" placeholder="Ej: 48" autocomplete="off"/>
+          </label>
+
           <label class="wide">
             <span class="fieldLabel">Alias / nombres en RIP <small>(uno por línea)</small></span>
             <textarea id="empMatchNames" rows="3" placeholder="Emily Bejarano&#10;Emily"></textarea>
@@ -201,7 +213,7 @@ export function renderEquipo(container) {
         <div class="jornadaSection">
           <div class="jornadaHead">
             <strong>Jornada base</strong>
-            <span class="hint">Dejar vacío = no aplica revisión de jornada</span>
+            <span class="hint">Dejar vacío = no aplica revisión de jornada · <b id="jornadaHorasCalc">0 h</b> / semana según jornada</span>
           </div>
           <div class="jornadaGrid" id="jornadaGrid">
             ${DIAS.map(d => `
@@ -247,13 +259,47 @@ export function renderEquipo(container) {
 
 /* ── Lógica ───────────────────────────────── */
 
+// Suma de horas semanales según la jornada base marcada (fin - inicio por día).
+function computeHorasJornada(container) {
+  let totalMin = 0;
+  DIAS.forEach((d) => {
+    const chk = $q(`.jornadaDiaChk[data-dia="${d}"]`, container);
+    if (!chk?.checked) return;
+    const ini = $q(`.jornadaInicio[data-dia="${d}"]`, container)?.value || "";
+    const fin = $q(`.jornadaFin[data-dia="${d}"]`, container)?.value || "";
+    if (!ini || !fin) return;
+    const [hi, mi] = ini.split(":").map(Number);
+    const [hf, mf] = fin.split(":").map(Number);
+    const mins = (hf * 60 + mf) - (hi * 60 + mi);
+    if (Number.isFinite(mins) && mins > 0) totalMin += mins;
+  });
+  return Math.round((totalMin / 60) * 100) / 100;
+}
+
+function updateHorasCalc(container) {
+  const horas = computeHorasJornada(container);
+  const el = $q("#jornadaHorasCalc", container);
+  if (el) el.textContent = `${horas} h`;
+  return horas;
+}
+
 function wireEquipo(container) {
-  // Mostrar/ocultar horas al marcar día
+  // Mostrar/ocultar horas al marcar día + recalcular total
   container.querySelectorAll(".jornadaDiaChk").forEach((chk) => {
     chk.addEventListener("change", () => {
       const times = $q(`#jornadaTimes_${chk.dataset.dia}`, container);
       times?.classList.toggle("hidden", !chk.checked);
+      updateHorasCalc(container);
     });
+  });
+  container.querySelectorAll(".jornadaInicio, .jornadaFin").forEach((inp) => {
+    inp.addEventListener("input", () => updateHorasCalc(container));
+  });
+
+  $q("#btnHorasDesdeJornada", container)?.addEventListener("click", () => {
+    const horas = updateHorasCalc(container);
+    const field = $q("#empHorasSemanales", container);
+    if (field) field.value = horas || "";
   });
 
   $q("#btnNuevoEmp", container)?.addEventListener("click", () => openForm(container, null));
@@ -277,6 +323,7 @@ async function refreshList(container) {
           <span>${escHtml(e.rol || "")}</span>
           ${e.tipoContrato ? `<span>${escHtml(e.tipoContrato)}</span>` : ""}
           ${e.salarioBasico || e.salario ? `<span>$${Number(e.salarioBasico || e.salario || 0).toLocaleString("es-CO")}</span>` : ""}
+          ${e.horasSemanales ? `<span>${e.horasSemanales} h/sem</span>` : ""}
           ${e.email ? `<span>${escHtml(e.email)}</span>` : ""}
         </div>
       </div>`).join("");
@@ -301,7 +348,7 @@ function openForm(container, emp) {
   $q("#btnEliminarEmp", container).style.display = isNew ? "none" : "";
 
   // Limpiar
-  ["empNombre","empEmail","empDocumento","empSalarioBasico","empEps","empArl","empPension"].forEach(id => {
+  ["empNombre","empEmail","empDocumento","empSalarioBasico","empFechaIngreso","empHorasSemanales","empEps","empArl","empPension"].forEach(id => {
     const el = $q(`#${id}`, container);
     if (el) el.value = "";
   });
@@ -333,6 +380,8 @@ function openForm(container, emp) {
     $q("#empRol", container).value     = emp.rol     || "Docente";
     $q("#empTipoContrato", container).value = emp.tipoContrato || "Contrato laboral";
     $q("#empSalarioBasico", container).value = emp.salarioBasico || emp.salario || "";
+    $q("#empFechaIngreso", container).value = emp.fechaIngreso || "";
+    $q("#empHorasSemanales", container).value = emp.horasSemanales ?? "";
     $q("#empMatchNames", container).value = (emp.matchNames || []).join("\n");
     $q("#empElegibleNovedades", container).checked  = emp.elegibleNovedades  !== false;
     $q("#empElegibleAsistencia", container).checked = emp.elegibleAsistencia === true;
@@ -358,6 +407,7 @@ function openForm(container, emp) {
   }
 
   renderCorreosVinculados(container);
+  updateHorasCalc(container);
   setStatus($q("#equipoStatus", container), "", "");
 }
 
@@ -445,6 +495,8 @@ async function guardarEmp(container) {
     rol:       $q("#empRol",        container)?.value || "Docente",
     tipoContrato: $q("#empTipoContrato", container)?.value || "Contrato laboral",
     salarioBasico: Number($q("#empSalarioBasico", container)?.value || 0),
+    fechaIngreso: ($q("#empFechaIngreso", container)?.value || "").trim(),
+    horasSemanales: Number($q("#empHorasSemanales", container)?.value || 0),
     matchNames,
     elegibleNovedades:   $q("#empElegibleNovedades",  container)?.checked ?? true,
     elegibleAsistencia:  $q("#empElegibleAsistencia", container)?.checked ?? false,
