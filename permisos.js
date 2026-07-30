@@ -210,6 +210,13 @@ const TIPOS = {
     ],
     motivos: ["Calamidad doméstica", "Luto", "Matrimonio", "Licencia de maternidad", "Licencia de paternidad", "Permiso sindical", "Otro"]
   },
+  vacaciones: {
+    label: "Vacaciones",
+    icon: "🏖️",
+    descripcion: "Registro independiente de vacaciones para su liquidación en nómina.",
+    ejemplos: ["<strong>Vacaciones programadas</strong> — período autorizado para descanso", "<strong>Vacaciones anticipadas</strong> — disfrutadas antes de causar el período completo"],
+    motivos: ["Vacaciones programadas", "Vacaciones anticipadas", "Compensación autorizada", "Otro"]
+  },
   no_remunerada: {
     label: "Licencia no remunerada",
     icon: "📋",
@@ -256,6 +263,13 @@ const TIPOS = {
       "<strong>MV · Canto</strong> — clase de voz adicional",
       "<strong>MH · Taller grupal</strong> — taller o clase grupal por fuera de horario"
     ],
+    motivos: null
+  },
+  movimiento_contrato: {
+    label: "Movimiento de contrato",
+    icon: "📝",
+    descripcion: "Registra ingreso, retiro o modificación contractual para trazabilidad de nómina.",
+    ejemplos: ["<strong>Ingreso</strong> — alta de una persona y fecha de inicio", "<strong>Retiro</strong> — finalización del vínculo", "<strong>Modificación</strong> — cambio de salario, cargo, tipo de contrato o jornada"],
     motivos: null
   },
   bonificaciones: {
@@ -568,6 +582,31 @@ function buildFormHTML(config, session = {}) {
         </div>
 
         <!-- ── CAMBIO DE HORARIO ── -->
+        <div id="fields-vacaciones" class="tipoFields hidden">
+          <div class="formSection">Vacaciones</div>
+          <div class="grid">
+            ${colaboradorDatosHTML(e, docOpts)}
+            <label><span>Fecha inicio *</span><input name="fechaInicio" type="date" required /></label>
+            <label><span>Fecha fin *</span><input name="fechaFin" type="date" required /></label>
+            <label><span>Días de vacaciones *</span><input name="numeroDias" type="number" min="1" required /></label>
+            <label><span>Tipo *</span><select name="motivo" required><option value="">Selecciona</option>${TIPOS.vacaciones.motivos.map((m) => `<option>${esc(m)}</option>`).join("")}</select></label>
+            <label class="wide"><span>Observaciones</span><textarea name="descripcion" rows="3" placeholder="Información para nómina…"></textarea></label>
+          </div>
+        </div>
+
+        <div id="fields-movimiento_contrato" class="tipoFields hidden">
+          <div class="formSection">Movimiento laboral</div>
+          <div class="grid">
+            ${colaboradorDatosHTML(e, docOpts)}
+            <label><span>Movimiento *</span><select name="tipoMovimiento" required><option value="">Selecciona</option><option>Ingreso</option><option>Retiro</option><option>Modificación de contrato</option></select></label>
+            <label><span>Fecha efectiva *</span><input name="fecha" type="date" required /></label>
+            <label><span>Tipo de contrato</span><input name="tipoContrato" type="text" placeholder="Ej: término indefinido" /></label>
+            <label><span>Nuevo salario</span><input name="nuevoSalario" type="number" min="0" step="1000" /></label>
+            <label><span>Nuevo cargo</span><input name="nuevoCargo" type="text" /></label>
+            <label class="wide"><span>Detalle / motivo *</span><textarea name="descripcion" rows="3" required placeholder="Describe el ingreso, retiro o modificación acordada…"></textarea></label>
+          </div>
+        </div>
+
         <div id="fields-cambio_horario" class="tipoFields hidden">
           <div class="formSection">Datos del colaborador</div>
           <div class="grid">
@@ -710,6 +749,10 @@ function buildFormHTML(config, session = {}) {
 
         <!-- Footer del form -->
         <div class="formFooter">
+          <label class="wide">
+            <span>Comentario para contabilidad <span class="optional">(opcional)</span></span>
+            <textarea name="comentarioContabilidad" rows="2" placeholder="Indica cualquier precisión necesaria para liquidación o pago…"></textarea>
+          </label>
           <label class="inlineFile">
             <span>Soporte adicional <span class="optional">(PDF o imagen)</span></span>
             <input name="archivoSoporteGeneral" id="soporteGeneralArchivo" type="file" accept="application/pdf,image/*" />

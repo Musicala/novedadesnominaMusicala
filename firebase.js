@@ -584,9 +584,48 @@ export function mergeFirebaseEmployees(config, firebaseEmployees) {
   };
 }
 
+const TIME_OFF_NOVEDAD_TYPES = new Set(["incapacidad", "remunerada", "no_remunerada"]);
+
+function novedadDateKey(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const local = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (local) return `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}`;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function isTimeOffNovedad(row) {
+  return TIME_OFF_NOVEDAD_TYPES.has(String(row.tipo || row.rawTipo || "").trim());
+}
+
+function effectiveNovedadRange(row) {
+  // Para permisos, la fecha que importa es cuándo se disfruta el permiso,
+  // no cuándo se registró ni cuándo fue aprobado.
+  const start = novedadDateKey(row.fechaInicio || row.fechaAusencia || row.fecha);
+  const end = novedadDateKey(row.fechaFin || start) || start;
+  return { start, end: end || start };
+}
+
 function monthFromNovedad(row) {
-  const raw = row.mes || row.fecha || row.fechaInicio || row.creadoEn || row.createdAt || "";
+  const { start } = effectiveNovedadRange(row);
+  if (isTimeOffNovedad(row) && !start) return "";
+  const raw = start || row.mes || row.creadoEn || row.createdAt || "";
   return String(raw || "").slice(0, 7);
+}
+
+function novedadTouchesMonth(row, month) {
+  if (!month) return true;
+  const { start, end } = effectiveNovedadRange(row);
+  if (isTimeOffNovedad(row) && !start) return false;
+  if (!start) return monthFromNovedad(row) === month;
+  const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const first = `${month}-01`;
+  const last = `${month}-${String(lastDay).padStart(2, "0")}`;
+  return start <= last && (end || start) >= first;
 }
 
 export async function listNovedadesFirestore(filters = {}) {
@@ -611,7 +650,7 @@ export async function listNovedadesFirestore(filters = {}) {
     }))
     .filter((row) => {
       const blob = normText(Object.values(row).join(" "));
-      if (mes && !normText(row.mes).includes(mes)) return false;
+      if (mes && !novedadTouchesMonth(row, filters.mes)) return false;
       if (persona && !normText(row.persona).includes(persona)) return false;
       if (documento && !normText(row.documento).includes(documento)) return false;
       if (estado && !normText(row.estado).includes(estado)) return false;

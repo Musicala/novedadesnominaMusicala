@@ -491,6 +491,32 @@ select{
   letter-spacing: -.03em;
 }
 
+.summaryAnalytics{ padding: 0 22px 18px; }
+.analyticsHead{ margin: 2px 0 10px; }
+.analyticsHead .sectionTitle{ margin: 0 0 4px; }
+.teacherAnalyticsHead{ margin-top: 22px; }
+.typeKpiGrid{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.typeKpi{ background: #f8fafc; border: 1px solid var(--line); border-radius: 14px; padding: 14px; border-left: 4px solid #cbd5e1; }
+.typeKpi.tIncap{ border-left-color: #ef4444; }
+.typeKpi.tRem{ border-left-color: #3b82f6; }
+.typeKpi.tNoRem{ border-left-color: #d97706; }
+.typeKpi.tHoras{ border-left-color: #6366f1; }
+.typeKpi.tClases{ border-left-color: #8b5cf6; }
+.typeKpi.tBoni{ border-left-color: #22c55e; }
+.typeKpiLabel{ color: var(--muted); font-size: 12px; }
+.typeKpiValue{ font-size: 20px; font-weight: 850; margin-top: 5px; }
+.typeKpiSub{ color: var(--muted); font-size: 12px; margin-top: 4px; }
+.teacherKpiList{ display: grid; gap: 8px; }
+.teacherKpiRow{ display: grid; grid-template-columns: minmax(180px, 1fr) minmax(240px, 2fr) auto; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.teacherKpiIdentity{ display: flex; align-items: center; gap: 9px; min-width: 0; }
+.teacherKpiIdentity strong{ display: block; font-size: 14px; }
+.teacherKpiIdentity span{ display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.teacherKpiMetrics{ display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--text-soft); font-size: 12px; }
+.teacherKpiMetrics b{ color: var(--text); }
+.permissionRate{ width: 100%; color: #475569; }
+.teacherKpiTotal{ text-align: right; font-size: 20px; font-weight: 850; line-height: 1; }
+.teacherKpiTotal small{ display: block; color: var(--muted); font-size: 11px; font-weight: 500; margin-top: 4px; }
+
 /* ===== Lists / cards ===== */
 .list{
   padding: 0 22px 22px;
@@ -715,6 +741,10 @@ select{
   .split{
     grid-template-columns: 1fr;
   }
+
+  .typeKpiGrid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .teacherKpiRow{ grid-template-columns: 1fr; gap: 8px; }
+  .teacherKpiTotal{ text-align: left; }
 
   .wrap{
     width: min(var(--wrap), calc(100% - 14px));
@@ -1358,6 +1388,19 @@ input[type="time"]{
   padding: 16px 18px 20px;
   border-top: 1px solid var(--line);
   margin-top: 8px;
+}
+.formFooter .wide{
+  flex: 1 1 100%;
+}
+
+.ripCompilationDay{
+  padding: 10px 16px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .inlineFile{
@@ -2034,12 +2077,9 @@ input[type="time"]{
 /* ── Resumen: tablero por categoría ──────────── */
 .catBoard {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(280px, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
-  overflow-x: auto;
   padding-bottom: 8px;
-  scroll-snap-type: x proximity;
 }
 .catColumn {
   background: #f7f7fb;
@@ -2048,7 +2088,6 @@ input[type="time"]{
   display: flex;
   flex-direction: column;
   min-height: 80px;
-  scroll-snap-align: start;
 }
 .catColHead {
   display: flex;

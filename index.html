@@ -201,6 +201,19 @@
         <div class="kpi"><div class="kpiLabel">Personas</div><div class="kpiValue" id="kpiPeople">0</div></div>
       </div>
 
+      <div id="summaryAnalytics" class="summaryAnalytics">
+        <div class="analyticsHead">
+          <div class="sectionTitle">KPIs por tipo de novedad</div>
+          <div class="hint">Cantidad de solicitudes y la medida relevante de cada tipo.</div>
+        </div>
+        <div id="summaryTypeKpis" class="typeKpiGrid"></div>
+        <div class="analyticsHead teacherAnalyticsHead">
+          <div class="sectionTitle">Frecuencia por docente</div>
+          <div class="hint">Permisos = incapacidades y licencias. Úsalo como señal de seguimiento, no como valoración automática.</div>
+        </div>
+        <div id="summaryTeacherKpis" class="teacherKpiList"></div>
+      </div>
+
       <div id="summaryList" class="list"></div>
     </section>
 
@@ -282,10 +295,11 @@
       </div>
 
       <div class="summaryBar">
-        <div class="kpi"><div class="kpiLabel">Días esperados</div><div class="kpiValue" id="aKpiExpected">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Días a la fecha</div><div class="kpiValue" id="aKpiExpected">0</div></div>
         <div class="kpi"><div class="kpiLabel">OK</div><div class="kpiValue" id="aKpiOk">0</div></div>
         <div class="kpi"><div class="kpiLabel">Ausencias</div><div class="kpiValue" id="aKpiAbsent">0</div></div>
         <div class="kpi"><div class="kpiLabel">A revisar</div><div class="kpiValue" id="aKpiReview">0</div></div>
+        <div class="kpi"><div class="kpiLabel">Por trabajar</div><div class="kpiValue" id="aKpiFuture">0</div></div>
       </div>
 
       <div class="sectionTitle">Días a revisar</div>

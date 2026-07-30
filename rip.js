@@ -57,13 +57,25 @@ function serviceBaseCategory(obj) {
 }
 
 export function ripClassCountKey(obj) {
-  const unique = normRIP(firstField(obj, ["K", "k", "classUniqueId", "claseId", "claseKey"]));
-  if (unique) return unique;
-
-  const docente = normText(firstField(obj, ["profesor", "Profesor", "docente", "Docente", "profesorKey", "teacherName"]));
-  const servicio = upperRIP(firstField(obj, ["servicio", "Servicio", "servicioKey", "categoria", "Categoria"]));
-  const fecha = normRIP(firstField(obj, ["fecha", "Fecha", "date", "fechaRaw", "FechaRaw"]));
-  const hora = normRIP(firstField(obj, ["hora", "Hora", "inicio", "time"]));
+  // En RIP una clase grupal viene en una fila por estudiante. La identidad de
+  // la clase es su fecha, profesor, servicio y hora; no el id del documento ni
+  // el estudiante de cada fila.
+  // Preferimos el docente que se muestra en RIP. Algunos registros del mismo
+  // profesor traen profesorKey distintos, aunque correspondan a una sola clase.
+  const docente = normText(firstField(obj, ["profesor", "Profesor", "docente", "Docente", "teacherName", "profesorKey"]));
+  // Diferentes etiquetas internas del mismo servicio (p. ej. MS: / Musicala
+  // Sede) deben contar como la misma modalidad de nómina.
+  const servicio = serviceBaseCategory(obj) || upperRIP(firstField(obj, ["servicio", "Servicio", "servicioKey", "categoria", "Categoria", "F", "f"]));
+  const fechaOriginal = firstField(obj, ["fecha", "Fecha", "date", "fechaRaw", "FechaRaw"]);
+  const fechaParseada = parseDateAny(fechaOriginal);
+  const fecha = fechaParseada
+    ? `${fechaParseada.getFullYear()}-${String(fechaParseada.getMonth() + 1).padStart(2, "0")}-${String(fechaParseada.getDate()).padStart(2, "0")}`
+    : normRIP(fechaOriginal);
+  const horaOriginal = firstField(obj, ["hora", "Hora", "inicio", "time", "G", "g"]);
+  // RIP alterna formatos como "10:00" / "10:00 am" para la misma clase.
+  // La clave usa minutos, no el texto, para que no se duplique el grupo.
+  const minutos = parseTimeToMinutes(horaOriginal);
+  const hora = minutos === null ? normRIP(horaOriginal) : String(minutos);
   return `${fecha}|${servicio}|${hora}|${docente}`;
 }
 

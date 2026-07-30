@@ -474,6 +474,8 @@ const btnClearSummary = $("#btnClearSummary");
 const s = { mes: $("#sMes"), persona: $("#sPersona"), documento: $("#sDocumento"), estado: $("#sEstado"), q: $("#sQ") };
 const kpi = { count: $("#kpiCount"), hours: $("#kpiHours"), people: $("#kpiPeople") };
 const summaryList = $("#summaryList");
+const summaryTypeKpis = $("#summaryTypeKpis");
+const summaryTeacherKpis = $("#summaryTeacherKpis");
 
 function getSummaryFilters() {
   return {
@@ -498,6 +500,8 @@ function hydrateSummaryPeople() {
 }
 
 const TIPO_META = {
+  vacaciones:     { label: "Vacaciones", icon: "🏖️", cls: "tRem" },
+  movimiento_contrato: { label: "Movimiento de contrato", icon: "📝", cls: "tOtro" },
   incapacidad:    { label: "Incapacidad médica",     icon: "🏥", cls: "tIncap" },
   remunerada:     { label: "Licencia remunerada",    icon: "💼", cls: "tRem" },
   no_remunerada:  { label: "Licencia no remunerada", icon: "📄", cls: "tNoRem" },
@@ -521,7 +525,12 @@ function initials(name) {
 function periodoNovedad(r) {
   const fmt = (d) => {
     if (!d) return "";
-    const dt = new Date(d);
+    // Las fechas de permisos se guardan sin hora (YYYY-MM-DD). new Date() las
+    // interpreta como UTC y en Colombia las mostraba un día antes.
+    const dateOnly = String(d).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    const dt = dateOnly
+      ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 12)
+      : new Date(d);
     return Number.isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
   };
   if (r.fechaInicio) return r.fechaFin && r.fechaFin !== r.fechaInicio ? `${fmt(r.fechaInicio)} → ${fmt(r.fechaFin)}` : fmt(r.fechaInicio);
@@ -538,6 +547,88 @@ function summaryEstadoClass(estado) {
   return "soft";
 }
 
+function daysInNovedad(row, month = "") {
+  const explicit = toNumber(row.numeroDias || row.dias || row.dias_novedad || 0);
+  const startValue = row.fechaInicio || row.fechaAusencia;
+  if (!startValue) return explicit;
+  const start = new Date(`${String(startValue).slice(0, 10)}T12:00:00`);
+  const end = new Date(`${String(row.fechaFin || startValue).slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  // Si el permiso cruza meses, cada resumen mensual muestra únicamente
+  // los días que realmente pertenecen al mes consultado.
+  if (month) {
+    const [year, monthNumber] = month.split("-").map(Number);
+    const monthStart = new Date(year, monthNumber - 1, 1, 12);
+    const monthEnd = new Date(year, monthNumber, 0, 12);
+    const overlapStart = start > monthStart ? start : monthStart;
+    const overlapEnd = end < monthEnd ? end : monthEnd;
+    if (overlapEnd < overlapStart) return 0;
+    if (start.getTime() === end.getTime() && explicit) return explicit;
+    return Math.round((overlapEnd - overlapStart) / 86400000) + 1;
+  }
+  return explicit || Math.round((end - start) / 86400000) + 1;
+}
+
+function formatMetric(value, suffix = "") {
+  const rounded = Math.round(value * 100) / 100;
+  return `${rounded.toLocaleString("es-CO")}${suffix ? ` ${suffix}` : ""}`;
+}
+
+function renderSummaryAnalytics(rows) {
+  const selectedMonth = s.mes?.value || "";
+  const attendanceBaseline = selectedMonth && CONFIG
+    ? buildAsistenciaReport(CONFIG, [], { month: selectedMonth }).summaries
+    : [];
+  const attendanceByPerson = new Map();
+  for (const item of attendanceBaseline) {
+    const emp = item.empleado || {};
+    [emp.id, emp.documento, emp.nombre].filter(Boolean).forEach((value) => attendanceByPerson.set(normKey(value), item));
+  }
+  const types = [
+    ["incapacidad", "Incapacidades", "días"], ["remunerada", "Licencias remuneradas", "días"],
+    ["no_remunerada", "Licencias no remuneradas", "días"], ["horas_extras", "Horas extra", "horas"],
+    ["clases_extra", "Clases extra", "clases"], ["bonificaciones", "Bonificaciones", "bonificaciones"]
+  ];
+  if (summaryTypeKpis) summaryTypeKpis.innerHTML = types.map(([key, label, unit]) => {
+    const items = rows.filter((row) => String(row.rawTipo || "").trim() === key);
+    let measure = items.length;
+    if (["incapacidad", "remunerada", "no_remunerada"].includes(key)) measure = items.reduce((sum, row) => sum + daysInNovedad(row, selectedMonth), 0);
+    if (key === "horas_extras") measure = items.reduce((sum, row) => sum + toNumber(row.horas), 0);
+    if (key === "clases_extra") measure = items.reduce((sum, row) => sum + toNumber(row.cantidad), 0);
+    return `<div class="typeKpi ${TIPO_META[key]?.cls || "tOtro"}"><div class="typeKpiLabel">${escapeHtml(label)}</div><div class="typeKpiValue">${formatMetric(measure, unit)}</div><div class="typeKpiSub">${items.length} ${items.length === 1 ? "registro" : "registros"}</div></div>`;
+  }).join("");
+  if (!summaryTeacherKpis) return;
+  const byPerson = new Map();
+  for (const row of rows) {
+    const name = String(row.persona || "Sin persona").trim() || "Sin persona";
+    const key = String(row.documento || name).trim().toLowerCase();
+    if (!byPerson.has(key)) byPerson.set(key, { name, documento: row.documento || "", total: 0, permisos: 0, permisoDays: 0, incapacidad: 0, remunerada: 0, noRemunerada: 0, horas: 0, bonificaciones: 0 });
+    const person = byPerson.get(key); const tipo = String(row.rawTipo || "").trim(); person.total += 1;
+    if (["incapacidad", "remunerada", "no_remunerada"].includes(tipo)) {
+      person.permisos += 1;
+      person.permisoDays += daysInNovedad(row, selectedMonth);
+    }
+    if (tipo === "incapacidad") person.incapacidad += 1;
+    if (tipo === "remunerada") person.remunerada += 1;
+    if (tipo === "no_remunerada") person.noRemunerada += 1;
+    if (tipo === "horas_extras") person.horas += toNumber(row.horas);
+    if (tipo === "bonificaciones") person.bonificaciones += 1;
+  }
+  const people = Array.from(byPerson.values()).sort((a, b) => b.permisos - a.permisos || b.total - a.total || a.name.localeCompare(b.name, "es"));
+  summaryTeacherKpis.innerHTML = !people.length ? `<div class="summaryEmpty">Sin novedades para analizar en este periodo.</div>` : people.map((person) => `<div class="teacherKpiRow"><div class="teacherKpiIdentity"><div class="avatar sm">${escapeHtml(initials(person.name))}</div><div><strong>${escapeHtml(person.name)}</strong>${person.documento ? `<span>${escapeHtml(person.documento)}</span>` : ""}</div></div><div class="teacherKpiMetrics"><span><b>${person.permisos}</b> permisos</span><span>${person.incapacidad} incap. · ${person.remunerada} rem. · ${person.noRemunerada} no rem.</span>${person.horas ? `<span>${formatMetric(person.horas, "h extra")}</span>` : ""}${person.bonificaciones ? `<span>${person.bonificaciones} bonif.</span>` : ""}</div><div class="teacherKpiTotal">${person.total}<small>novedades</small></div></div>`).join("");
+  if (people.length && selectedMonth) {
+    summaryTeacherKpis.innerHTML = people.map((person) => {
+      const attendance = attendanceByPerson.get(normKey(person.documento)) || attendanceByPerson.get(normKey(person.name));
+      const scheduledDays = attendance ? attendance.expected + attendance.future : 0;
+      const rate = scheduledDays ? Math.round((person.permisoDays / scheduledDays) * 1000) / 10 : 0;
+      const attendanceMetric = attendance
+        ? `<span class="permissionRate"><b>${formatMetric(person.permisoDays, "dias")}</b> permiso · ${rate}% de ${scheduledDays} dias programados (${attendance.future} por trabajar)</span>`
+        : "";
+      return `<div class="teacherKpiRow"><div class="teacherKpiIdentity"><div class="avatar sm">${escapeHtml(initials(person.name))}</div><div><strong>${escapeHtml(person.name)}</strong>${person.documento ? `<span>${escapeHtml(person.documento)}</span>` : ""}</div></div><div class="teacherKpiMetrics"><span><b>${person.permisos}</b> permisos</span><span>${person.incapacidad} incap. · ${person.remunerada} rem. · ${person.noRemunerada} no rem.</span>${attendanceMetric}${person.horas ? `<span>${formatMetric(person.horas, "h extra")}</span>` : ""}${person.bonificaciones ? `<span>${person.bonificaciones} bonif.</span>` : ""}</div><div class="teacherKpiTotal">${person.total}<small>novedades</small></div></div>`;
+    }).join("");
+  }
+}
+
 function renderSummary(rows) {
   const totalHours = rows.reduce((a, r) => a + toNumber(r.horas), 0);
   const peopleSet = new Set(rows.map((r) => String(r.persona || "").trim()).filter(Boolean));
@@ -545,6 +636,7 @@ function renderSummary(rows) {
   if (kpi.count) kpi.count.textContent = String(rows.length);
   if (kpi.hours) kpi.hours.textContent = String(Math.round(totalHours * 100) / 100);
   if (kpi.people) kpi.people.textContent = String(peopleSet.size);
+  renderSummaryAnalytics(rows);
 
   if (!summaryList) return;
   summaryList.innerHTML = "";
@@ -609,6 +701,7 @@ function renderSummary(rows) {
               ${r.documento ? `<span>🆔 ${escapeHtml(r.documento)}</span>` : ""}
             </div>
             ${r.detalle ? `<div class="novDetalle">${escapeHtml(r.detalle)}</div>` : ""}
+            ${r.comentarioContabilidad ? `<div class="novDetalle"><b>Contabilidad:</b> ${escapeHtml(r.comentarioContabilidad)}</div>` : ""}
             ${acciones.length ? `<div class="novActions">${acciones.join("")}</div>` : ""}
           </div>`;
       }).join("");
@@ -722,22 +815,59 @@ function verAutorizacion(r) {
 async function editNovedad(path, rows) {
   const row = rows.find((r) => r.path === path);
   if (!row) return;
-  const estado = prompt("Estado de la novedad", row.estado || "");
-  if (estado === null) return;
-  const detalle = prompt("Detalle / observaciones", row.detalle || "");
-  if (detalle === null) return;
-  try {
-    await updateNovedad(path, {
-      estado: estado.trim(),
-      descripcion: detalle.trim(),
-      observaciones: detalle.trim(),
+  const fecha = String(row.fechaInicio || row.fechaAusencia || row.fecha || "").slice(0, 10);
+  const valor = row.valor_total ?? row.valor ?? row.monto ?? row.total ?? row.cantidad ?? "";
+  openModal("Modificar novedad", `
+    <form id="editNovedadForm" class="formGrid">
+      <label class="wide"><span>Nombre</span><input name="persona" type="text" value="${escapeHtml(row.persona || row.nombre || "")}" required></label>
+      <label><span>Fecha</span><input name="fecha" type="date" value="${escapeHtml(fecha)}"></label>
+      <label><span>Valor</span><input name="valor" type="number" min="0" step="1" value="${escapeHtml(valor)}"></label>
+      <label><span>Estado</span><input name="estado" type="text" value="${escapeHtml(row.estado || "")}"></label>
+      <label class="wide"><span>Detalle / observaciones</span><textarea name="detalle" rows="4">${escapeHtml(row.detalle || "")}</textarea></label>
+      <label class="wide"><span>Comentario para contabilidad</span><textarea name="comentarioContabilidad" rows="3">${escapeHtml(row.comentarioContabilidad || "")}</textarea></label>
+      <div class="wide formActions"><button class="btn" type="submit">Guardar cambios</button></div>
+    </form>`);
+
+  $("#editNovedadForm", modalBody)?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const persona = String(form.get("persona") || "").trim();
+    const nuevaFecha = String(form.get("fecha") || "").trim();
+    const valorTexto = String(form.get("valor") || "").trim();
+    const detalle = String(form.get("detalle") || "").trim();
+    const data = {
+      persona,
+      nombre: persona,
+      estado: String(form.get("estado") || "").trim(),
+      descripcion: detalle,
+      observaciones: detalle,
+      comentarioContabilidad: String(form.get("comentarioContabilidad") || "").trim(),
       actualizadoPor: currentUserEmail
-    });
-    toast("Novedad actualizada");
-    loadSummary();
-  } catch (err) {
-    toast("Error actualizando novedad: " + err.message);
-  }
+    };
+    if (nuevaFecha) {
+      // Conserva el tipo de fecha de la novedad y sincroniza el período para
+      // que aparezca en el mes correcto después de editarla.
+      if (row.fechaAusencia && !row.fechaInicio) data.fechaAusencia = nuevaFecha;
+      else data.fechaInicio = nuevaFecha;
+      if (row.fechaFin && row.fechaFin === (row.fechaInicio || row.fechaAusencia)) data.fechaFin = nuevaFecha;
+      data.mes = nuevaFecha.slice(0, 7);
+    }
+    if (valorTexto !== "") {
+      const valorNumero = Number(valorTexto);
+      if (!Number.isFinite(valorNumero)) return toast("El valor debe ser un número válido");
+      data.valor_total = valorNumero;
+      // Las bonificaciones automáticas guardan el valor también en cantidad.
+      if (String(row.rawTipo || "") === "bonificaciones") data.cantidad = valorNumero;
+    }
+    try {
+      await updateNovedad(path, data);
+      closeModal();
+      toast("Novedad actualizada");
+      await loadSummary();
+    } catch (err) {
+      toast("Error actualizando novedad: " + err.message);
+    }
+  });
 }
 
 async function removeNovedad(path) {
@@ -1057,9 +1187,14 @@ function jornadasFromConfig() {
   const out = defaultJornadas();
   for (const emp of empleadosAsistencia()) {
     if (!emp.jornadaBase) continue;
-    out[emp.nombre] = {};
+    const jornada = {};
     for (const [dia, j] of Object.entries(emp.jornadaBase)) {
-      out[emp.nombre][dia] = j ? [`${j.inicio}-${j.fin}`] : [];
+      jornada[dia] = j ? [`${j.inicio}-${j.fin}`] : [];
+    }
+    // El RIP puede traer el nombre legal completo y la configuración el nombre
+    // corto. Registramos todos los alias para que ambos usen la misma jornada.
+    for (const nombre of [emp.nombre, ...(emp.matchNames || [])]) {
+      if (String(nombre || "").trim()) out[nombre] = jornada;
     }
   }
   return out;
@@ -1113,33 +1248,49 @@ function valorClaseRIP(it) {
   return RIP_BONUS_RATES[base] || 0;
 }
 
-function shouldPayTransport(rows) {
-  const bases = new Set(rows.map((r) => modalidadBase(r.modalidad || r.clasificacion)).filter(Boolean));
-  const mhParticipants = new Set(rows
-    .filter((r) => modalidadBase(r.modalidad || r.clasificacion) === "MH")
-    .map((r) => normKey(r.participante || r.raw?.nombre || ""))
-    .filter(Boolean));
-  return (bases.has("MH") && bases.has("MS")) || mhParticipants.size > 1;
-}
+function transportEligibleClasses(rows) {
+  const byTeacherDay = new Map();
+  for (const [index, it] of rows.entries()) {
+    const key = `${normKey(it.docente)}::${it.fechaStr || ""}`;
+    if (!byTeacherDay.has(key)) byTeacherDay.set(key, []);
+    byTeacherDay.get(key).push({ it, index });
+  }
 
-function transportReason(rows) {
-  const bases = new Set(rows.map((r) => modalidadBase(r.modalidad || r.clasificacion)).filter(Boolean));
-  const mhParticipants = new Set(rows
-    .filter((r) => modalidadBase(r.modalidad || r.clasificacion) === "MH")
-    .map((r) => normKey(r.participante || r.raw?.nombre || ""))
-    .filter(Boolean));
-  if (bases.has("MH") && bases.has("MS")) return "MH + MS";
-  if (mhParticipants.size > 1) return "Varias MH";
-  return "";
+  const eligible = [];
+  for (const dayRows of byTeacherDay.values()) {
+    dayRows.sort((a, b) => (a.it.horaInicioMins ?? Infinity) - (b.it.horaInicioMins ?? Infinity) || a.index - b.index);
+    for (let i = 0; i < dayRows.length; i += 1) {
+      const current = dayRows[i].it;
+      if (modalidadBase(current.modalidad || current.clasificacion) !== "MH") continue;
+
+      const estudiante = normKey(current.participante || current.raw?.nombre || "");
+      if (!estudiante) continue;
+      // Solo cuenta el cambio desde una clase anterior; no se consideran clases
+      // simultáneas como un desplazamiento entre estudiantes.
+      const anterior = dayRows.slice(0, i).reverse().find(({ it }) =>
+        (it.horaInicioMins ?? Infinity) < (current.horaInicioMins ?? Infinity) &&
+        normKey(it.participante || it.raw?.nombre || "")
+      )?.it;
+      if (!anterior) continue;
+
+      const estudianteAnterior = normKey(anterior.participante || anterior.raw?.nombre || "");
+      if (estudianteAnterior !== estudiante) {
+        eligible.push({
+          ...current,
+          motivo: `Cambio desde ${anterior.participante || "otro estudiante"}`
+        });
+      }
+    }
+  }
+  return eligible;
 }
 
 function selectedRIPRows() {
   return ripVisible.filter((it) => ripSelectedIds.has(ripItemId(it)));
 }
 
-function calculateRIPBonuses(rows) {
+function calculateRIPBonuses(rows, { includeTransport = true } = {}) {
   const byTeacher = new Map();
-  const byTeacherDay = new Map();
 
   for (const it of rows) {
     const docente = String(it.docente || "").trim();
@@ -1161,20 +1312,16 @@ function calculateRIPBonuses(rows) {
     group.clasesValor += val;
     if (val > 0) group.clasesPagas.push(it);
 
-    const dayKey = `${key}::${it.fechaStr || ""}`;
-    if (!byTeacherDay.has(dayKey)) byTeacherDay.set(dayKey, { teacherKey: key, rows: [] });
-    byTeacherDay.get(dayKey).rows.push(it);
   }
 
-  for (const day of byTeacherDay.values()) {
-    if (!shouldPayTransport(day.rows)) continue;
-    const group = byTeacher.get(day.teacherKey);
+  for (const clase of rows.filter((it) => includeTransport && it.bonificacionTransporte)) {
+    const group = byTeacher.get(normKey(clase.docente));
     if (group) {
       group.transporte += RIP_BONUS_RATES.TRANSPORTE;
       if (!group.transporteDias) group.transporteDias = [];
       group.transporteDias.push({
-        fechaStr: day.rows[0]?.fechaStr || "",
-        motivo: transportReason(day.rows),
+        fechaStr: clase.fechaStr || "",
+        motivo: clase.motivoTransporte || "Cambio de estudiante para MH",
         valor: RIP_BONUS_RATES.TRANSPORTE
       });
     }
@@ -1195,23 +1342,13 @@ function formatRipBonusSummary(groups) {
 }
 
 function transportEligibleGroups(rows) {
-  const byTeacherDay = new Map();
-  for (const it of rows) {
-    const key = `${normKey(it.docente)}::${it.fechaStr || ""}`;
-    if (!byTeacherDay.has(key)) byTeacherDay.set(key, { docente: it.docente || "", fechaStr: it.fechaStr || "", rows: [] });
-    byTeacherDay.get(key).rows.push(it);
-  }
-  const groups = [];
-  for (const group of byTeacherDay.values()) {
-    if (!shouldPayTransport(group.rows)) continue;
-    groups.push({
-      docente: group.docente,
-      fechaStr: group.fechaStr,
-      motivo: transportReason(group.rows),
-      valor: RIP_BONUS_RATES.TRANSPORTE
-    });
-  }
-  return groups;
+  return transportEligibleClasses(rows).map((it) => ({
+    docente: it.docente || "",
+    fechaStr: it.fechaStr || "",
+    ripId: ripItemId(it),
+    motivo: it.motivo || "Cambio de estudiante para MH",
+    valor: RIP_BONUS_RATES.TRANSPORTE
+  }));
 }
 
 function renderRIPCalendar(list) {
@@ -1319,6 +1456,10 @@ function showRIPSelectionDetail({ title, subtitle, clases }) {
 
   const fueraCount = clases.filter((c) => c.fueraJornada === "SI").length;
   const visibleTransportGroups = transportEligibleGroups(clases);
+  const isMonthCompilation = subtitle === "Clases visibles del mes";
+  const orderedClases = isMonthCompilation
+    ? [...clases].sort((a, b) => String(a.fechaStr || "").localeCompare(String(b.fechaStr || "")) || (a.horaInicioMins ?? Infinity) - (b.horaInicioMins ?? Infinity))
+    : clases;
 
   detail.innerHTML = `
     <div class="ripDayHead">
@@ -1334,10 +1475,16 @@ function showRIPSelectionDetail({ title, subtitle, clases }) {
         <button class="btn tiny primary" type="button" id="ripSendBonuses" disabled>Mandar novedad</button>
       </div>
     </div>
-    ${clases.map((it) => {
+    ${orderedClases.map((it, index) => {
       const id = ripItemId(it);
       const sel = ripSelectedIds.has(id);
+      const previousDate = index ? (orderedClases[index - 1].fechaStr || "") : "";
+      const currentDate = it.fechaStr || "";
+      const dayHeader = isMonthCompilation && currentDate !== previousDate
+        ? `<div class="ripCompilationDay">${escapeHtml(currentDate)}</div>`
+        : "";
       return `
+      ${dayHeader}
       <div class="ripDayItem${it.fueraJornada === "SI" ? " fueraItem" : ""}${sel ? " selected" : ""}" data-rip-row="${escapeHtml(id)}">
         <div class="ripDayItemTop">
           <label class="ripSelectLine">
@@ -1347,6 +1494,7 @@ function showRIPSelectionDetail({ title, subtitle, clases }) {
           ${it.fueraJornada === "SI" ? `<span class="badge danger">Fuera jornada</span>` : `<span class="badge ok">En jornada</span>`}
         </div>
         <div class="ripDayMeta">
+          ${(it.fechaStr || it.fecha) ? `<span>Fecha: ${escapeHtml(it.fechaStr || ymdLocal(it.fecha))}</span>` : ""}
           ${it.participante ? `<span>Participante: ${escapeHtml(it.participante)}</span>` : ""}
           ${it.hora_inicio ? `<span>${escapeHtml(it.hora_inicio)}</span>` : ""}
           ${it.modalidad ? `<span>${escapeHtml(it.modalidad)}</span>` : ""}
@@ -1433,6 +1581,24 @@ async function sendSelectedRIPBonuses() {
   const rows = selectedRIPRows();
   if (!rows.length) return toast("Selecciona al menos una clase");
   const groups = calculateRIPBonuses(rows);
+  if (!groups.length) return toast("No hay valores de bonificacion para esas clases");
+
+  const transportTotal = groups.reduce((sum, group) => sum + group.transporte, 0);
+  openModal("Enviar novedad de RIP", `
+    <div class="formGrid">
+      <div class="wide small">Se enviarán las bonificaciones de clases seleccionadas. Puedes decidir si incluir transporte.</div>
+      ${transportTotal ? `<label class="wide check-row"><input id="ripIncludeTransport" type="checkbox" checked><span>Incluir bonificación de transporte (${money(transportTotal)})</span></label>` : `<div class="wide small">No hay bonificaciones de transporte aplicables en las clases seleccionadas.</div>`}
+      <div class="wide formActions"><button class="btn primary" id="ripConfirmSend" type="button">Enviar novedad</button></div>
+    </div>`);
+  $("#ripConfirmSend", modalBody)?.addEventListener("click", () => {
+    const includeTransport = $("#ripIncludeTransport", modalBody)?.checked ?? false;
+    closeModal();
+    submitSelectedRIPBonuses(rows, includeTransport);
+  });
+}
+
+async function submitSelectedRIPBonuses(rows, includeTransport) {
+  const groups = calculateRIPBonuses(rows, { includeTransport });
   if (!groups.length) return toast("No hay valores de bonificacion para esas clases");
 
   try {
@@ -1569,6 +1735,16 @@ async function loadRIP() {
       };
     });
 
+    // Una clase grupal puede tener una fila por estudiante en RIP. Conservamos
+    // una sola fila por clase, mientras `participantes` mantiene el total para
+    // su clasificación. Así no se duplica en el calendario ni en los pagos.
+    const clasesUnicas = new Map();
+    for (const clase of list) {
+      const key = ripClassCountKey(clase.raw || clase);
+      if (!clasesUnicas.has(key)) clasesUnicas.set(key, clase);
+    }
+    list = Array.from(clasesUnicas.values());
+
     // Filtrar al mes activo
     list = list.filter((it) => String(it.fechaStr || "").startsWith(month));
 
@@ -1578,13 +1754,15 @@ async function loadRIP() {
 
     if (docenteKeys.size) list = list.filter((it) => docenteKeys.has(normKey(it.docente)));
 
-    const transportIds = new Set();
+    const transportById = new Map();
     for (const group of transportEligibleGroups(list)) {
-      list
-        .filter((it) => normKey(it.docente) === normKey(group.docente) && (it.fechaStr || "") === group.fechaStr)
-        .forEach((it) => transportIds.add(ripItemId(it)));
+      transportById.set(group.ripId, group.motivo);
     }
-    list = list.map((it) => ({ ...it, bonificacionTransporte: transportIds.has(ripItemId(it)) }));
+    list = list.map((it) => ({
+      ...it,
+      bonificacionTransporte: transportById.has(ripItemId(it)),
+      motivoTransporte: transportById.get(ripItemId(it)) || ""
+    }));
 
     if (tipoFiltro === "si") list = list.filter((it) => it.fueraJornada === "SI");
     if (tipoFiltro === "transporte") list = list.filter((it) => it.bonificacionTransporte && it.fueraJornada !== "SI");
@@ -1639,6 +1817,7 @@ const aKpiExpected = $("#aKpiExpected");
 const aKpiOk = $("#aKpiOk");
 const aKpiAbsent = $("#aKpiAbsent");
 const aKpiReview = $("#aKpiReview");
+const aKpiFuture = $("#aKpiFuture");
 const asistenciaAlerts = $("#asistenciaAlerts");
 const asistenciaPeople = $("#asistenciaPeople");
 
@@ -1727,6 +1906,7 @@ function renderAsistencia(report) {
   if (aKpiOk) aKpiOk.textContent = String(t.ok);
   if (aKpiAbsent) aKpiAbsent.textContent = String(t.absent);
   if (aKpiReview) aKpiReview.textContent = String(t.review + t.incomplete);
+  if (aKpiFuture) aKpiFuture.textContent = String(t.future || 0);
 
   renderAsistenciaAlerts(report.alerts);
   renderAsistenciaPeople(report.summaries);
@@ -1979,7 +2159,8 @@ function mapNovedadToNomina(row) {
     tipo,
     dias,
     valor: toNumber(row.valor || row.monto || row.total || row.valor_total || 0),
-    afectaDias: ["Incapacidad", "Licencia No remunerada"].includes(tipo)
+    afectaDias: ["Incapacidad", "Licencia No remunerada"].includes(tipo),
+    comentarioContabilidad: row.comentarioContabilidad || ""
   };
 }
 
@@ -2096,7 +2277,7 @@ function renderNominaCalculator() {
         <div class="panelHead"><div class="panelTitle">Novedades</div></div>
         <div class="tableScroll compactTable">
           <table>
-            <thead><tr><th>Empleado</th><th>Tipo</th><th>Dias</th><th>Valor</th><th>Afecta dias</th><th></th></tr></thead>
+            <thead><tr><th>Empleado</th><th>Tipo</th><th>Dias</th><th>Valor</th><th>Afecta dias</th><th>Comentario para contabilidad</th><th></th></tr></thead>
             <tbody>${state.novedades.map((nov, index) => `
               <tr>
                 <td><select data-nom-novedad="${index}" data-field="documento">${state.empleados.map((emp) => `<option value="${escapeHtml(emp.documento)}" ${nov.documento === emp.documento ? "selected" : ""}>${escapeHtml(emp.nombre)}</option>`).join("")}</select></td>
@@ -2104,6 +2285,7 @@ function renderNominaCalculator() {
                 <td><input data-nom-novedad="${index}" data-field="dias" type="number" min="0" step="1" value="${nov.dias}" /></td>
                 <td><input data-nom-novedad="${index}" data-field="valor" type="number" min="0" step="1000" value="${nov.valor}" /></td>
                 <td><input data-nom-novedad="${index}" data-field="afectaDias" type="checkbox" ${nov.afectaDias ? "checked" : ""} /></td>
+                <td><textarea data-nom-novedad="${index}" data-field="comentarioContabilidad" rows="2" placeholder="Sin comentario">${escapeHtml(nov.comentarioContabilidad || "")}</textarea></td>
                 <td><button class="btn tiny ghost" data-nom-remove-novedad="${index}" type="button">Quitar</button></td>
               </tr>`).join("")}</tbody>
           </table>
@@ -2204,7 +2386,7 @@ function bindNominaCalculatorEvents(host) {
     renderNominaCalculator();
   });
   $("#btnNominaAgregarNovedad", host)?.addEventListener("click", () => {
-    state.novedades.push({ documento: state.empleados[0]?.documento || "", tipo: "Adicionales Salariales", dias: 0, valor: 0, afectaDias: false });
+    state.novedades.push({ documento: state.empleados[0]?.documento || "", tipo: "Adicionales Salariales", dias: 0, valor: 0, afectaDias: false, comentarioContabilidad: "" });
     renderNominaCalculator();
   });
   $("#btnNominaCargarNovedades", host)?.addEventListener("click", async () => {

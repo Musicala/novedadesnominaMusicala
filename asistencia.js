@@ -313,6 +313,7 @@ export function buildAsistenciaReport(config, records, options = {}) {
   const sourceFilteredRecords = records.filter((r) => sourceId === "todos" || r.sourceId === sourceId);
   const grouped = groupRecordsByEmployeeDate(sourceFilteredRecords, empleados);
   const days = getMonthDays(month);
+  const todayYmd = ymdLocal(new Date());
 
   const rows = [];
   const alerts = [];
@@ -325,7 +326,9 @@ export function buildAsistenciaReport(config, records, options = {}) {
     review: 0,
     holidays: 0,
     workedHours: 0,
-    expectedHours: 0
+    expectedHours: 0,
+    future: 0,
+    futureHours: 0
   };
 
   for (const emp of empleados) {
@@ -339,6 +342,8 @@ export function buildAsistenciaReport(config, records, options = {}) {
       holidays: 0,
       workedHours: 0,
       expectedHours: 0,
+      future: 0,
+      futureHours: 0,
       rows: []
     };
 
@@ -380,6 +385,25 @@ export function buildAsistenciaReport(config, records, options = {}) {
       const dayRecords = grouped.get(key) || [];
       const actual = firstAndLastRecord(dayRecords);
       const workedHours = hoursBetween(actual.ingresoMins, actual.salidaMins);
+
+      // Un turno posterior a hoy sigue programado, pero no puede contarse
+      // como ausencia ni afectar las horas/porcentajes ya trabajados.
+      if (fechaYmd > todayYmd) {
+        totals.future += 1;
+        totals.futureHours += expectedHours;
+        empSummary.future += 1;
+        empSummary.futureHours += expectedHours;
+        const row = {
+          empleado: emp, fechaYmd, dia,
+          esperado: `${jornada.inicio}â€“${jornada.fin}${jornada.extendida ? " âš¡" : ""}`,
+          registrado: "Por trabajar", diferencia: "Pendiente",
+          estado: "futuro", estadoLabel: "Por trabajar", severity: "neutral",
+          jornada, records: dayRecords, workedHours: 0, expectedHours
+        };
+        rows.push(row);
+        empSummary.rows.push(row);
+        continue;
+      }
 
       totals.expected += 1;
       totals.expectedHours += expectedHours;
