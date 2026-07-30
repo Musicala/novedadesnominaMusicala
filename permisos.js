@@ -598,11 +598,15 @@ function buildFormHTML(config, session = {}) {
           <div class="formSection">Movimiento laboral</div>
           <div class="grid">
             ${colaboradorDatosHTML(e, docOpts)}
-            <label><span>Movimiento *</span><select name="tipoMovimiento" required><option value="">Selecciona</option><option>Ingreso</option><option>Retiro</option><option>Modificación de contrato</option></select></label>
+            <label><span>Movimiento *</span><select name="tipoMovimiento" required><option value="">Selecciona</option><option>Ingreso</option><option>Retiro</option><option>Modificación de contrato</option><option>Actualización de seguridad social</option></select></label>
             <label><span>Fecha efectiva *</span><input name="fecha" type="date" required /></label>
             <label><span>Tipo de contrato</span><input name="tipoContrato" type="text" placeholder="Ej: término indefinido" /></label>
             <label><span>Nuevo salario</span><input name="nuevoSalario" type="number" min="0" step="1000" /></label>
             <label><span>Nuevo cargo</span><input name="nuevoCargo" type="text" /></label>
+            <label><span>Nueva EPS</span><input name="nuevaEps" type="text" placeholder="Ej: Sura" /></label>
+            <label><span>Nueva pensión</span><input name="nuevaPension" type="text" placeholder="Ej: Porvenir" /></label>
+            <label><span>Nueva ARL</span><input name="nuevaArl" type="text" placeholder="Ej: Positiva" /></label>
+            <label><span>Nueva caja de compensación</span><input name="nuevaCajaCompensacion" type="text" placeholder="Ej: Compensar" /></label>
             <label class="wide"><span>Detalle / motivo *</span><textarea name="descripcion" rows="3" required placeholder="Describe el ingreso, retiro o modificación acordada…"></textarea></label>
           </div>
         </div>
@@ -986,6 +990,16 @@ function wireForm(container, config, session = {}) {
         data.solicitante = data.solicitante || data.nombreManual;
         data.persona = data.persona || data.nombreManual;
         delete data.nombreManual;
+      }
+      if (selectedTipo === "movimiento_contrato") {
+        const cambios = [
+          ["Movimiento", data.tipoMovimiento], ["Contrato", data.tipoContrato],
+          ["Salario", data.nuevoSalario], ["Cargo", data.nuevoCargo],
+          ["EPS", data.nuevaEps], ["Pensión", data.nuevaPension],
+          ["ARL", data.nuevaArl], ["Caja de compensación", data.nuevaCajaCompensacion]
+        ].filter(([, value]) => String(value || "").trim())
+          .map(([label, value]) => `${label}: ${value}`);
+        data.descripcion = [data.descripcion, ...cambios].filter(Boolean).join(" · ");
       }
 
       // Validación y subida de soporte a musicala-admin-hub.firebasestorage.app

@@ -1,0 +1,58 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function googleUser() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider == "google.com";
+    }
+
+    // Solo estos correos pueden eliminar y editar a fondo las novedades.
+    function isAdmin() {
+      return googleUser()
+        && request.auth.token.email in [
+          "alekcaballeromusic@gmail.com",
+          "catalina.medina.leal@gmail.com"
+        ];
+    }
+
+    match /apps/manager-musicala/novedades_nomina/{docId} {
+      allow create: if googleUser();
+      allow read: if googleUser();
+      // Admin puede editar cualquier campo. El resto del equipo solo puede
+      // cambiar estado / observaciones (revisión y seguimiento).
+      allow update: if isAdmin()
+        || (googleUser()
+            && request.resource.data.diff(resource.data).changedKeys().hasOnly([
+              "estado",
+              "descripcion",
+              "observaciones",
+              "actualizadoPor",
+              "actualizadoEn",
+              "revisadoPor"
+            ]));
+      // Eliminar: exclusivo de los administradores.
+      allow delete: if isAdmin();
+    }
+
+    match /apps/manager-musicala/empleados/{docId} {
+      allow create, read, update: if googleUser();
+      allow delete: if isAdmin();
+    }
+
+    // Nómina mensual guardada (días, novedades, prestaciones). Solo admins.
+    match /apps/manager-musicala/nomina_mensual/{periodo} {
+      allow read: if googleUser();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /apps/manager-musicala/{document=**} {
+      allow read: if googleUser();
+      allow write: if false;
+    }
+  }
+}
